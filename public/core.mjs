@@ -1,0 +1,55 @@
+export const colors=['#E7A11C','#70B64B','#15AD9B','#EF7840','#8B73E0'];
+export const rose=['#F0F1F3','#F9DCE6','#F2AEC7','#E6759E','#BD386B','#7C1740'];
+export const shade=n=>rose[n===0?0:n===1?1:n<=3?2:n<=5?3:n<=8?4:5];
+export const id=()=>globalThis.crypto.randomUUID();
+export const dateKey=(d=new Date(), tz='Asia/Tokyo')=>new Intl.DateTimeFormat('sv-SE',{timeZone:tz,dateStyle:'short'}).format(d);
+export const add=(day,n)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+export const weekday=day=>new Date(day+'T00:00:00Z').getUTCDay();
+export const monthEnd=m=>{const d=new Date(m+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);return d.toISOString().slice(0,10)};
+export const validDay=d=>typeof d==='string'&&/^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d)&&Number.isFinite(Date.parse(d))&&add(d,0)===d;
+export const defaultWorkflows=[
+ {id:'manga',label:'漫画',unit:'ページ',stages:['ネーム','下書き','ペン入れ','完成'],done:3},
+ {id:'illust',label:'イラスト',unit:'枚',stages:['ラフ','線画','着彩','納品'],done:3}
+];
+export const fresh=()=>({version:1,timezone:'Asia/Tokyo',categories:['日記漫画','連載','商業書籍','同人誌','単発・PR'].map((name,i)=>({name,id:'c'+i,color:colors[i]})),workflows:structuredClone(defaultWorkflows),projects:[],records:[],goals:[]});
+const line=(x,n)=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=n;
+const key=x=>line(x,100)&&/^[\w-]+$/.test(x);
+const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+function index(list,check,max){
+ if(!Array.isArray(list)||list.length>max)throw new Error('件数または形式が正しくありません。');
+ const map=new Map();for(const x of list){if(!x||!key(x.id)||map.has(x.id)||!check(x))throw new Error('保存データの内容が正しくありません。');map.set(x.id,x)}return map;
+}
+export function parseState(s){
+ if(!s||s.version!==1||!line(s.timezone,80))throw new Error('未対応のバックアップ形式です。');
+ dateKey(new Date(),s.timezone);
+ const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f\d]{6}$/i.test(c.color),64);
+ const ws=index(s.workflows,w=>line(w.label,50)&&line(w.unit,12)&&Array.isArray(w.stages)&&w.stages.length<=12&&w.stages.every(x=>line(x,32))&&new Set(w.stages).size===w.stages.length&&integer(w.done,0,w.stages.length-1),64);
+ const ps=index(s.projects,p=>line(p.name,100)&&(p.episode===''||line(p.episode,60))&&cs.has(p.category)&&ws.has(p.workflow)&&typeof p.closed==='boolean',5000);
+ index(s.records,r=>ps.has(r.project)&&validDay(r.date)&&Array.isArray(r.counts)&&r.counts.length===ws.get(ps.get(r.project).workflow).stages.length&&r.counts.every(x=>integer(x,0,99999))&&(r.counts.some(Boolean)||r.workOnly===true)&&typeof r.workOnly==='boolean',25000);
+ if(!Array.isArray(s.goals)||s.goals.length>1000||s.goals.some(g=>!g||!integer(g.year,2000,2099)||!line(g.unit,12)||!integer(g.target,1,999999))||new Set(s.goals.map(g=>g.year+'|'+g.unit)).size!==s.goals.length)throw new Error('年間目標の形式が正しくありません。');
+ return s;
+}
+export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
+export function metrics(s,from,to,unit){
+ const projects=new Map(s.projects.map(p=>[p.id,p])), workflows=new Map(s.workflows.map(w=>[w.id,w]));
+ const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set();
+ for(const r of s.records){
+  if(r.date<from||r.date>to)continue;
+  const p=projects.get(r.project),w=workflows.get(p.workflow);
+  if(unit && w.unit!==unit)continue;
+  const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0);
+  totals.set(w.unit,(totals.get(w.unit)||0)+completed);
+  if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
+  days.set(r.date,(days.get(r.date)||0)+(unit?amount:1));
+  if(r.workOnly)workOnly.add(r.date);
+ }
+ return {days,totals,categories,workOnly};
+}
+export const total=(s,a,b,u)=>metrics(s,a,b,u).totals.get(u)||0;
+export const paperTotal=(s,m,u)=>m.endsWith('-01')?0:total(s,m.slice(0,4)+'-01-01',add(m+'-01',-1),u);
+export function sample(){
+ const s=fresh(), d=dateKey(), projects=[{id:'sample-m',name:'雨の日の書店',episode:'第1話',category:'c1',workflow:'manga',closed:false},{id:'sample-i',name:'架空の表紙イラスト',episode:'',category:'c4',workflow:'illust',closed:false}];
+ s.projects=projects;
+ for(let i=0;i<83;i++)if((i*17)%19>4)s.records.push({id:'demo-'+i,project:i%8===4?'sample-i':'sample-m',date:add(d,-i),counts:[i%3,0,i%4,(i+1)%4],workOnly:i%3===0});
+ return parseState(s);
+}

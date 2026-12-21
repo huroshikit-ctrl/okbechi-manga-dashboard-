@@ -1,0 +1,177 @@
+import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,rose,id,colors} from './core.mjs';
+import {drawReport,drawPaper,rotatePaper} from './export.mjs';
+const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slot='creative-production-tracker-v1';
+let s=fresh(),storeMode='local',etag=null,active='',selected='',editing='',counts=[],workDate='',month,range,recordFilter='',busy=false,broken=false,noteTimer=0;
+const today=()=>dateKey(new Date(),s.timezone);
+function note(t){$('#notice').textContent=t;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('#notice').textContent='',5000)}
+function dialog(markup){const d=$('#modal');d.innerHTML=markup;if(!d.open)d.showModal()}
+function close(){if($('#modal').open)$('#modal').close()}
+function resetCalendar(){month=today().slice(0,7);range=[month+'-01',monthEnd(month)];workDate=today()}
+function go(hash){close();if(location.hash==='#'+hash)render();else location.hash=hash}
+function swatch(c){return '<i class="swatch" style="--cat:'+c.color+'" aria-hidden="true"></i>'}
+const project=p=>p.name+(p.episode?' '+p.episode:'');
+const of=p=>s.workflows.find(w=>w.id===p.workflow);
+const cat=p=>s.categories.find(c=>c.id===p.category);
+const stat=(name,map)=>'<div class="card"><h2>'+name+'</h2><div class="numberline">'+units(s).map(u=>'<div class="number">'+(map.get(u)||0)+'<small>'+e(u)+'</small></div>').join('')+'</div></div>';
+const opt=(a,value)=>a.map(([v,t])=>'<option value="'+e(v)+'"'+(v===value?' selected':'')+'>'+e(t)+'</option>').join('');
+const unitField=(allowAll=false)=>'<label class="tool-label">単位 <select data-field="unit">'+opt([...(allowAll?[['','作業日']]:[]),...units(s).map(u=>[u,u])],selected)+'</select></label>';
+function heat(from,to,overview=false){
+ let d=add(from,-weekday(from)),stop=add(to,6-weekday(to)),cols=0;const cells=[];
+ const {days,workOnly}=metrics(s,from,to,selected);
+ while(d<=stop){if(weekday(d)===0)cols++;const v=days.get(d)||0,blank=d<from||d>to;const x=selected?v:(v?1:0);
+ cells.push('<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
+ return '<div class="grid'+(overview?' heat':'')+'" role="img" aria-label="'+from+'から'+to+'までの制作ヒートマップ" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,auto)">'+cells.join('')+'</div>'
+}
+async function persist(next){
+ parseState(next);
+ if(broken)throw new Error('保存先へ接続できていません。再読み込みしてから操作してください。');
+ if(storeMode==='server'){
+  const h={'Content-Type':'application/json','X-Tracker-Request':'1'};
+  if(etag)h['If-Match']=etag;
+  const r=await fetch('./api/state',{method:'PUT',headers:h,body:JSON.stringify(next)});
+  if(r.status===409||r.status===412)throw new Error('別の端末で更新されました。保存していない内容を控えて、再読み込みしてください。');
+  if(!r.ok)throw new Error('サーバーに保存できませんでした。');
+  etag=r.headers.get('etag')||etag;
+ }else localStorage.setItem(slot,JSON.stringify(next));
+ s=next;
+}
+async function save(next,text,after){if(busy)return;busy=true;try{await persist(next);if(after)after();else render();note(text)}catch(x){note(x.message||'保存できませんでした。')}finally{busy=false}}
+function top(){
+ const t=today(),m=t.slice(0,7),to=add(t,6-weekday(t)),from=add(to,-104);
+ const annual=metrics(s,t.slice(0,4)+'-01-01',t,null).totals, monthly=metrics(s,m+'-01',monthEnd(m),null).totals;
+ const {categories}=metrics(s,m+'-01',monthEnd(m),selected), max=Math.max(1,...categories.values());
+ const seen=s.projects.filter(p=>!p.closed);
+ return '<section class="stats">'+stat(t.slice(0,4)+'年の完成',annual)+stat('今月の完成',monthly)+'</section>'+
+ '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+rose.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
+ '<article class="card"><div class="toolbar"><h2>今月の完成'+(selected==='ページ'?'ページ':'')+'</h2></div>'+(selected?s.categories.map(c=>'<div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+(categories.get(c.id)||0)+e(selected)+'</strong></div><div class="bar"><span style="--cat:'+c.color+';width:'+((categories.get(c.id)||0)*100/max)+'%"></span></div>').join(''):'<p class="muted">種別ごとの量は単位を選ぶと表示されます。</p>')+'</article></div>'+
+ '<section><div class="toolbar"><h2>制作を記録する</h2><button data-action="new">＋ 作品・話を追加</button></div>'+
+ '<div class="cards">'+s.categories.map(c=>{const ps=seen.filter(p=>p.category===c.id);return '<article class="card"><strong>'+swatch(c)+e(c.name)+'</strong>'+ps.map(p=>'<button class="choose" data-action="input" data-id="'+p.id+'">'+e(project(p))+'</button>').join('')+(ps.length?'':'<p class="muted">進行中の作品なし</p>')+'</article>'}).join('')+'</div>'+
+ (!s.records.length&&!s.projects.length?'<p class="footer">まず作品を追加するか、<button data-action="sample">架空サンプルで試す</button></p>':'')+
+ '</section><div class="footer"><button data-action="records">記録の確認・訂正</button> <small>'+(storeMode==='server'?'サーバー保存':'このブラウザに保存')+'</small></div>'
+}
+function viewInput(){
+ const p=s.projects.find(p=>p.id===active); if(!p)return top(); const c=cat(p),w=of(p);
+ const earlier=w.stages.map((_,i)=>s.records.filter(r=>r.project===p.id&&r.id!==editing).reduce((n,r)=>n+r.counts[i],0));
+ return '<div class="headrow"><button data-action="top">〈 戻る</button><strong>'+swatch(c)+e(c.name)+'</strong><select aria-label="作品・話" data-field="active">'+opt(s.projects.filter(x=>(!x.closed||x.id===p.id)&&x.category===p.category).map(x=>[x.id,project(x)]),p.id)+'</select><button data-action="new">＋ 追加</button><button data-action="closeProject">'+(p.closed?'制作中に戻す':'この話を完了')+'</button></div>'+
+ '<div class="inputgrid"><aside class="sidebar"><p class="muted">作業日</p><p class="date">'+e(workDate)+'</p><div class="flex"><button data-action="dateToday">今日</button><button data-action="dateYesterday">昨日</button><input type="date" aria-label="別の作業日" data-field="date" value="'+e(workDate)+'"></div><p class="footer"><button data-action="records">直前の記録・訂正</button></p></aside>'+
+ '<section style="margin:0;--cat:'+c.color+'"><div class="stage muted"><span>工程</span><span>累計</span><span>今回の追加</span></div>'+w.stages.map((x,i)=>'<div class="stage"><strong>'+e(x)+'</strong><span class="progress">'+earlier[i]+' '+e(w.unit)+'</span><div class="count"><button aria-label="'+e(x)+'を1減らす" data-action="minus" data-id="'+i+'" '+(!counts[i]?'disabled':'')+'>−</button><input type="number" min="0" max="99999" inputmode="numeric" aria-label="'+e(x)+'の追加数" data-stage="'+i+'" value="'+(counts[i]||0)+'"><button aria-label="'+e(x)+'を1増やす" data-action="plus" data-id="'+i+'">＋</button></div></div>').join('')+'</section></div>'+
+ '<div class="actions">'+(!editing?'<button data-action="workOnly">作業のみ記録</button>':'')+'<button data-action="cancelEdit">取消</button><button id="review" class="primary" data-action="confirm" '+(counts.some(Boolean)?'':'disabled')+'>'+(editing?'訂正を確認':'まとめて確認 →')+'</button></div>'
+}
+function records(){
+ const rows=s.records.filter(r=>!recordFilter||r.project===recordFilter).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,250);
+ return '<section><div class="toolbar"><h2>記録の確認・訂正</h2><button data-action="top">閉じる</button></div><label>作品 <select data-field="recordFilter">'+opt([['','すべて'],...s.projects.map(p=>[p.id,project(p)])],recordFilter)+'</select></label>'+
+ rows.map(r=>{const p=s.projects.find(p=>p.id===r.project),w=of(p);return '<div class="historyrow toolbar"><div><strong>'+swatch(cat(p))+e(project(p))+'</strong> <small>'+r.date+'</small><p>'+e(r.workOnly?'作業のみ':r.counts.map((n,i)=>n?w.stages[i]+' '+n+w.unit:'').filter(Boolean).join(' ／ '))+'</p></div><div class="flex">'+(!r.workOnly?'<button data-action="edit" data-id="'+r.id+'">訂正</button>':'')+'<button data-action="remove" data-id="'+r.id+'">取り消す</button></div></div>'}).join('')+
+ '<p class="footer">'+(rows.length?'最大250件を表示。必要なら作品を絞り込んでください。':'記録はありません。')+'</p></section>'
+}
+function archive(){
+ const a=range[0],b=range[1],t=today(), blocks=[];let m=a.slice(0,7);
+ for(let n=0;m<=b.slice(0,7)&&n<36;n++){const lo=m+'-01',hi=monthEnd(m);blocks.push('<article class="monthcard"><h3>'+e(m)+'</h3>'+heat(lo<a?a:lo,hi>b?b:hi)+'</article>');m=add(hi,1).slice(0,7)}
+ return '<section><div class="toolbar"><h2>過去を見る</h2><button data-action="top">閉じる</button></div><div class="toolbar"><div class="flex"><button data-action="period" data-id="this">今年</button><button data-action="period" data-id="prev">去年</button><button data-action="period" data-id="rolling">直近1年</button></div>'+unitField(true)+'</div><div class="range"><label>開始 <input data-field="start" type="date" value="'+a+'"></label><label>終了 <input data-field="end" type="date" value="'+b+'"></label></div></section>'+
+ '<div class="months">'+blocks.join('')+'</div><div class="actions"><button data-action="paper">電子ペーパー用</button><button class="primary" data-action="report">画像を保存</button></div>'
+}
+function render(){
+ const h=location.hash.slice(1);$('#clock').textContent=today().replaceAll('-',' / ');$('#app').innerHTML=h==='input'?viewInput():h==='history'?archive():h==='records'?records():top();
+}
+function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);go('input')}
+function confirmInput(only=false){const p=s.projects.find(x=>x.id===active);if(!p||!validDay(workDate)||(!only&&!counts.some(Boolean)))return;
+ const w=of(p),c=cat(p),d=counts.slice(),r={id:editing||id(),project:p.id,date:workDate,counts:only?d.map(()=>0):d,workOnly:only};
+ dialog('<h2>この内容で'+(editing?'訂正':'登録')+'しますか？</h2><div class="details">'+swatch(c)+e(project(p))+'　<small>'+e(workDate)+'</small></div>'+
+ (only?'<p>作業のみ（数量なし）</p>':d.map((n,i)=>n?'<div class="stage"><strong>'+swatch(c)+e(w.stages[i])+'</strong><span></span><strong>'+n+' '+e(w.unit)+'</strong></div>':'').join(''))+'<div class="actions"><button data-action="dismiss">戻る</button><button class="primary" id="doSave">'+(editing?'訂正する':only?'作業を登録する':d.filter(Boolean).length+'工程を登録する')+'</button></div>');
+ $('#doSave').onclick=()=>{const next=structuredClone(s);const i=next.records.findIndex(x=>x.id===r.id);if(i>=0)next.records[i]=r;else next.records.push(r);save(next,'保存しました',()=>{const wasEditing=editing;editing='';counts=w.stages.map(()=>0);if(wasEditing)go('records');else{close();render()}})}
+}
+function newProject(){
+ dialog('<h2>作品・話を追加</h2><form class="form"><label>作品名<input required maxlength="100" name="name"></label><label>話・区分（なくてもOK）<input maxlength="60" name="episode"></label><label>作品種別<select name="category">'+opt(s.categories.map(c=>[c.id,c.name]))+'</select></label><label>工程セット<select name="workflow">'+opt(s.workflows.map(w=>[w.id,w.label+'（'+w.unit+'）']))+'</select></label><div class="actions"><button type="button" data-action="dismiss">戻る</button><button class="primary">追加する</button></div></form>');
+ $('#modal form').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target);const p={id:id(),name:f.get('name').trim(),episode:f.get('episode').trim(),category:f.get('category'),workflow:f.get('workflow'),closed:false};const n=structuredClone(s);n.projects.push(p);save(n,'作品を追加しました',()=>selectProject(p))}
+}
+function settings(){
+ dialog('<h2>設定とバックアップ</h2><div class="form"><p>'+(storeMode==='local'?'ブラウザのデータを消す前にJSONを保存してください。':'このサーバーに保存します。定期的にJSONを保存してください。')+'</p><div class="flex"><button data-action="category">作品種別を追加</button><button data-action="workflow">工程セットを追加</button></div><div class="flex"><button data-action="backup">JSONを保存</button><label>JSONから置き換える <input id="restore" type="file" accept=".json,application/json"></label></div><form id="tzForm"><label>タイムゾーン<input required id="tz" maxlength="80" value="'+e(s.timezone)+'"></label><button>タイムゾーンを保存</button></form><div class="actions"><button data-action="dismiss">閉じる</button></div></div>');
+ $('#tzForm').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s);n.timezone=$('#tz').value.trim();save(n,'タイムゾーンを保存しました',()=>{resetCalendar();close();render()})};
+ $('#restore').onchange=async ev=>{const file=ev.target.files[0];if(!file)return;try{if(file.size>5000000)throw new Error('ファイルが大きすぎます。');const n=parseState(JSON.parse(await file.text()));dialog('<h2>バックアップから置き換えますか？</h2><p class="details">現在 '+s.records.length+'件 → バックアップ '+n.records.length+'件。合算はしません。必要なら先に現在のJSONを保存してください。</p><div class="actions"><button data-action="backup">現在のJSONを保存</button><button data-action="settings">戻る</button><button class="primary" id="applyImport">置き換える</button></div>');$('#applyImport').onclick=()=>save(n,'バックアップを復元しました',()=>{selected=units(s)[0]||'';resetCalendar();go('top')})}catch(x){note(x.message||'バックアップを読み込めませんでした。')}};
+}
+function custom(type){
+ const isCat=type==='category';
+ dialog('<h2>'+ (isCat?'作品種別':'工程セット')+'を追加</h2><form class="form"><label>名前<input required maxlength="50" name="name"></label>'+
+ (isCat?'<label>表示色<input type="color" name="color" value="'+colors[s.categories.length%colors.length]+'"></label>':'<label>単位（例：ページ、枚、カット）<input required maxlength="12" name="unit"></label><label>工程（1行に1つ）<textarea name="stages" required rows="5" placeholder="ラフ&#10;線画&#10;着彩&#10;納品"></textarea></label><label>完成と数える工程の番号（先頭は1）<input type="number" name="done" required min="1" max="12" value="4"></label>')+
+ '<div class="actions"><button type="button" data-action="settings">戻る</button><button class="primary">追加する</button></div></form>');
+ $('#modal form').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s),f=new FormData(ev.target),name=f.get('name').trim();
+ if(isCat)n.categories.push({id:id(),name,color:f.get('color')});
+ else n.workflows.push({id:id(),label:name,unit:f.get('unit').trim(),stages:f.get('stages').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),done:Number(f.get('done'))-1});
+ save(n,'追加しました',()=>{render();settings()})}
+}
+function download(blob,name){
+ const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)
+}
+function preparePng(button,canvas,name){
+ button.disabled=true;
+ canvas.toBlob(blob=>{
+  if(!blob){note('PNGを作れませんでした。');return}
+  const file=new File([blob],name,{type:'image/png'});
+  button.disabled=false;
+  button.onclick=async()=>{
+   if(navigator.standalone===true&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]})}catch(x){if(x.name!=='AbortError')note('共有できませんでした。通常のブラウザでお試しください。')}
+   }else download(file,name)
+  };
+ },'image/png')
+}
+function report(){
+ if(!selected){note('画像に含める単位を選んでください。');return}
+ dialog('<h2>制作レポート</h2><p class="muted">'+range.join(' 〜 ')+'・'+e(selected)+'</p><canvas id="out"></canvas><div class="actions"><button data-action="dismiss">閉じる</button><button class="primary" id="saveImg">正方形PNGを保存</button></div>');
+ const c=$('#out'),m=metrics(s,...range,selected);
+ try{drawReport(c,{days:Object.fromEntries(m.days),workDays:[...m.workOnly],start:range[0],end:range[1],total:m.totals.get(selected)||0,unit:selected,title:'制作レポート'});preparePng($('#saveImg'),c,'制作レポート_'+range[0]+'_'+range[1]+'.png')}catch(x){close();note(x.message)}
+}
+function paper(u=selected||units(s)[0]){
+ if(!u){note('まず工程セットを作ってください。');return}
+ const y=Number(month.slice(0,4)),mo=Number(month.slice(5)),g=s.goals.find(x=>x.year===y&&x.unit===u);
+ dialog('<h2>電子ペーパー用</h2><div class="flex"><label>表示月 <input id="paperMonth" type="month" value="'+month+'"></label><label>単位 <select id="paperUnit">'+opt(units(s).map(x=>[x,x]),u)+'</select></label></div><canvas id="out" width="300" height="400"></canvas><p class="muted">縦置きプレビュー。PNGは反時計回りに90°回転して保存します。実機への転送は別途行ってください。</p><form id="goal" class="flex"><label>年間目標 <input type="number" min="1" max="999999" value="'+(g?.target||'')+'" placeholder="未設定"></label><button>設定を保存</button></form><div class="actions"><button data-action="dismiss">閉じる</button><button id="saveImg" class="primary">実機用PNGを保存</button></div>');
+ const c=$('#out');drawPaper(c,{year:y,month:mo,total:paperTotal(s,month,u),goal:g?.target??null,unit:u});
+ preparePng($('#saveImg'),rotatePaper(c),'制作カレンダー_'+month+'_400x300.png');
+ $('#paperMonth').onchange=ev=>{if(validDay(ev.target.value+'-01')){month=ev.target.value;paper(u)}};
+ $('#paperUnit').onchange=ev=>paper(ev.target.value);
+ $('#goal').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s),val=ev.target.querySelector('input').value;n.goals=n.goals.filter(x=>x.year!==y||x.unit!==u);if(val)n.goals.push({year:y,unit:u,target:Number(val)});save(n,'年間目標を保存しました',()=>paper(u))}
+}
+function placeholderConfirm(title,body,apply){dialog('<h2>'+title+'</h2><p class="details">'+body+'</p><div class="actions"><button data-action="dismiss">戻る</button><button id="apply" class="primary">確定する</button></div>');$('#apply').onclick=apply}
+$('#settings').onclick=settings;
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action,k=b.dataset.id,p=s.projects.find(x=>x.id===active);
+ switch(a){
+ case 'top': return go('top');case 'past':return go('history');case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
+ case 'input':return selectProject(s.projects.find(x=>x.id===k));case 'dismiss':return close();case 'confirm':return confirmInput();case 'workOnly':return confirmInput(true);
+ case 'plus':case 'minus':{const i=Number(k);counts[i]=Math.min(99999,Math.max(0,(counts[i]||0)+(a==='plus'?1:-1)));render();document.querySelector('[data-action="'+a+'"][data-id="'+k+'"]')?.focus();return}
+ case 'dateToday':case 'dateYesterday':workDate=a==='dateToday'?today():add(today(),-1);return render();
+ case 'cancelEdit':{const h=editing?'records':'top';editing='';counts=[];return go(h)}
+ case 'edit':{const r=s.records.find(x=>x.id===k);return selectProject(s.projects.find(p=>p.id===r.project),r)}
+ case 'remove':return placeholderConfirm('この記録を取り消しますか？','確定すると、この記録が集計から外れます。',()=>{const n=structuredClone(s);n.records=n.records.filter(x=>x.id!==k);save(n,'記録を取り消しました',()=>{close();render()})});
+ case 'closeProject':return placeholderConfirm(p.closed?'制作中に戻しますか？':'この話を完了しますか？','登録済みの制作記録はそのまま残ります。',()=>{const n=structuredClone(s);n.projects.find(x=>x.id===active).closed=!p.closed;save(n,'作品を更新しました',()=>go('top'))});
+ case 'period':{const t=today(),y=Number(t.slice(0,4));range=k==='this'?[y+'-01-01',y+'-12-31']:k==='prev'?[(y-1)+'-01-01',(y-1)+'-12-31']:[add(t,-364),t];return render()}
+ case 'backup':return download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'制作記録_'+today()+'.json');
+ case 'category':case 'workflow':return custom(a);case 'report':return report();case 'paper':return paper();
+ case 'sample': return placeholderConfirm('架空サンプルを入れますか？','実在の制作データは含まれていません。',()=>save(sample(),'架空サンプルを入れました',()=>{close();render()}));
+ }
+});
+document.addEventListener('input',ev=>{
+ if(ev.target.dataset.stage!=null){const k=Number(ev.target.dataset.stage),n=Number(ev.target.value);counts[k]=Math.min(99999,Math.max(0,Number.isFinite(n)?Math.trunc(n):0));$('#review').disabled=!counts.some(Boolean); const minus=$('[data-action="minus"][data-id="'+k+'"]');if(minus)minus.disabled=!counts[k]}
+});
+document.addEventListener('change',ev=>{const f=ev.target.dataset.field,v=ev.target.value;
+ if(f==='active'){const p=s.projects.find(x=>x.id===v);if(p)selectProject(p)}
+ else if(f==='date'&&validDay(v)){workDate=v;render()}
+ else if(f==='unit'){selected=v;render()}
+ else if(f==='recordFilter'){recordFilter=v;render()}
+ else if((f==='start'||f==='end')&&validDay(v)){const n=range.slice();n[f==='start'?0:1]=v; if(n[0]>n[1]||(Date.parse(n[1])-Date.parse(n[0]))/86400000>1095){note('開始日から終了日まで最大3年を選べます。');render();return}range=n;render()}
+});
+window.addEventListener('hashchange',render);
+async function init(){
+ try{
+  const r=await fetch('./mode.json',{cache:'no-store'});
+  if(!r.ok)throw new Error('保存方式を確認できませんでした。起動手順をご確認ください。');
+  const config=await r.json();
+  if(config.mode==='server'){
+   storeMode='server';const data=await fetch('./api/state',{cache:'no-store'});if(!data.ok)throw new Error('サーバーから記録を読み込めませんでした。');
+   etag=data.headers.get('etag');const v=await data.json();if(v)s=parseState(v);
+  }else if(config.mode==='local'){const v=localStorage.getItem(slot);if(v)s=parseState(JSON.parse(v))}
+  else throw new Error('保存方式が正しくありません。');
+ }catch(x){broken=true;note(x.message)}
+ resetCalendar();selected=units(s)[0]||'';render();
+}
+init();

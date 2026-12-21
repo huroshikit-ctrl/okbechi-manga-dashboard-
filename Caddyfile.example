@@ -1,0 +1,14 @@
+# Caddy 2.8+. Keep all values outside this repository.
+# Start Node separately. Do not expose the loopback-only Node port.
+{$TRACKER_HOST} {
+    basic_auth {
+        {$TRACKER_USER} {$TRACKER_PASSWORD_HASH}
+    }
+    reverse_proxy 127.0.0.1:8787 {
+        header_up Host {$TRACKER_HOST}
+        header_up -Authorization
+        header_up X-Tracker-Proxy-Key "{$TRACKER_PROXY_KEY}"
+        header_down -X-Tracker-Proxy-Key
+    }
+}
+

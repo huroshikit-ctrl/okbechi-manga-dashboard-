@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay} from '../public/core.mjs';
+const fixture=()=>{
+ const s=fresh();
+ s.projects=[
+  {id:'m',name:'連載A',episode:'第1話',workflow:'manga',category:'c1',closed:false},
+  {id:'i',name:'イラストA',episode:'',workflow:'illust',category:'c4',closed:false}
+ ];
+ s.records=[
+  {id:'one',project:'m',date:'2026-12-31',counts:[0,0,0,2],workOnly:false},
+  {id:'two',project:'m',date:'2027-01-03',counts:[1,1,1,1],workOnly:false},
+  {id:'three',project:'i',date:'2027-01-03',counts:[0,0,0,3],workOnly:false},
+  {id:'four',project:'m',date:'2027-01-04',counts:[0,0,0,0],workOnly:true}
+ ];
+ return s;
+};
+test('year rollover, unit groups, and work-only days',()=>{
+ const s=parseState(fixture()),a='2027-01-01',b='2027-01-31';
+ const all=metrics(s,a,b,null);
+ assert.deepEqual(Object.fromEntries(all.totals),{ページ:1,枚:3});
+ assert.equal(metrics(s,a,b,'ページ').days.get('2027-01-03'),4);
+ assert.equal(metrics(s,a,b,'ページ').days.get('2027-01-04'),0);
+ assert(metrics(s,a,b,'ページ').workOnly.has('2027-01-04'));
+ assert.equal(weekday('2027-01-03'),0);
+ assert.equal(paperTotal(s,'2027-01','ページ'),0);
+ assert.equal(paperTotal(s,'2027-02','ページ'),1);
+ assert.equal(total(s,'2026-01-01','2026-12-31','ページ'),2);
+ assert.equal(shade(4),'#E6759E');
+});
+test('versioned backup restores exactly, rejects broken rows and duplicate IDs',()=>{
+ const s=fixture();
+ assert.deepEqual(parseState(JSON.parse(JSON.stringify(s))),s);
+ const bad=structuredClone(s);bad.records[0].counts[2]=-1;
+ assert.throws(()=>parseState(bad));
+ bad.records[0]=bad.records[1];
+ assert.throws(()=>parseState(bad));
+ assert.throws(()=>parseState({...s,version:99}));
+ assert.equal(total(s,'2026-01-01','2026-12-31','ページ'),2);
+});
+test('calendar UTC arithmetic is leap-safe',()=>{
+ assert.equal(monthEnd('2028-02'),'2028-02-29');
+ assert.equal(add('2026-12-31',1),'2027-01-01');
+ assert(!validDay('2027-02-29'));
+ assert(validDay('2028-02-29'));
+});
