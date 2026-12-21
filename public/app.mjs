@@ -1,4 +1,4 @@
-import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,rose,id,colors} from './core.mjs';
+import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,heatPalette,id,colors} from './core.mjs';
 import {drawReport,drawPaper,rotatePaper} from './export.mjs';
 const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slot='creative-production-tracker-v1';
@@ -43,7 +43,7 @@ function top(){
  const {categories}=metrics(s,m+'-01',monthEnd(m),selected), max=Math.max(1,...categories.values());
  const seen=s.projects.filter(p=>!p.closed);
  return '<section class="stats">'+stat(t.slice(0,4)+'年の完成',annual)+stat('今月の完成',monthly)+'</section>'+
- '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+rose.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
+ '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
  '<article class="card"><div class="toolbar"><h2>今月の完成'+(selected==='ページ'?'ページ':'')+'</h2></div>'+(selected?s.categories.map(c=>'<div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+(categories.get(c.id)||0)+e(selected)+'</strong></div><div class="bar"><span style="--cat:'+c.color+';width:'+((categories.get(c.id)||0)*100/max)+'%"></span></div>').join(''):'<p class="muted">種別ごとの量は単位を選ぶと表示されます。</p>')+'</article></div>'+
  '<section><div class="toolbar"><h2>制作を記録する</h2><button data-action="new">＋ 作品・話を追加</button></div>'+
  '<div class="cards">'+s.categories.map(c=>{const ps=seen.filter(p=>p.category===c.id);return '<article class="card"><strong>'+swatch(c)+e(c.name)+'</strong>'+ps.map(p=>'<button class="choose" data-action="input" data-id="'+p.id+'">'+e(project(p))+'</button>').join('')+(ps.length?'':'<p class="muted">進行中の作品なし</p>')+'</article>'}).join('')+'</div>'+

@@ -26,7 +26,7 @@ test('year rollover, unit groups, and work-only days',()=>{
  assert.equal(paperTotal(s,'2027-01','ページ'),0);
  assert.equal(paperTotal(s,'2027-02','ページ'),1);
  assert.equal(total(s,'2026-01-01','2026-12-31','ページ'),2);
- assert.equal(shade(4),'#E6759E');
+ assert.equal(shade(4),'#8EA8BF');
 });
 test('versioned backup restores exactly, rejects broken rows and duplicate IDs',()=>{
  const s=fixture();

@@ -27,7 +27,7 @@ const aug=canvas();drawPaper(aug.result,{year:2026,month:8,total:300,goal:300});
 assert(aug.calls.some(x=>x[1]==='目標達成'));assert.equal(day(aug,31)[3],387);
 const after=canvas();drawPaper(after.result,{year:2028,month:1});assert(after.calls.some(x=>x[1].includes('日曜のみ赤')));
 const rep=canvas();drawReport(rep.result,{days:{'2027-01-03':4,'2027-01-11':1,'2027-02-01':100},start:'2026-12-30',end:'2027-01-31',total:1,unit:'ページ'});
-assert.deepEqual([rep.result.width,rep.result.height],[1600,1600]);assert(rep.calls.some(x=>x[1]==='2 日'));assert(rep.calls.some(x=>x[1]==='1 ページ'));assert(rep.colors.includes('#e6759e'));
+assert.deepEqual([rep.result.width,rep.result.height],[1600,1600]);assert(rep.calls.some(x=>x[1]==='2 日'));assert(rep.calls.some(x=>x[1]==='1 ページ'));assert(rep.colors.includes('#8EA8BF'));
 const leap=canvas();drawReport(leap.result,{start:'2028-02-27',end:'2028-02-29'});assert(leap.calls.some(x=>x[1]==='29'));
 assert.throws(()=>drawReport(canvas().result,{start:'2026-01-01',end:'2028-01-01'}),RangeError);
 assert.throws(()=>drawReport(canvas().result,{start:'2027-02-29',end:'2027-04-01'}),RangeError);

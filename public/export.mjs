@@ -1,10 +1,10 @@
+import {heatPalette,shade} from './core.mjs';
 // Offline PNG renderers for the standalone tracker. No fonts or data are
 // downloaded. Date arithmetic uses UTC only to handle civil calendar dates.
 const DAY=86400000;
 const WEEKDAY=['日','月','火','水','木','金','土'];
 const FAMILY='"Noto Sans CJK JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif';
 const DIGITS='"DejaVu Sans","Arial",sans-serif';
-const ROSE=['#f0f1f3','#f9dce6','#f2aec7','#e6759e','#bd386b','#7c1740'];
 const PAPER={white:'#ffffff',black:'#000000',red:'#ff0000',yellow:'#ffff00'};
 const HOLIDAYS={
   // Cabinet Office official published dates, including substitute holidays:
@@ -42,8 +42,7 @@ function filled(ctx,x,y,w,h,r,color){
   if(r>0&&typeof ctx.roundRect==='function'){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
   else ctx.fillRect(x,y,w,h);
 }
-function rose(n){return ROSE[n===0?0:n<=1?1:n<=3?2:n<=5?3:n<=8?4:5];}
-function rule(ctx,x,y,w,c='#e6e3e7'){ctx.fillStyle=c;ctx.fillRect(x,y,w,1);}
+function rule(ctx,x,y,w,c='#dfe5eb'){ctx.fillStyle=c;ctx.fillRect(x,y,w,1);}
 
 /**
  * 1600-square report for an inclusive civil-date interval. days contains
@@ -66,20 +65,20 @@ export function drawReport(canvas,{days={},workDays=[],start,end,total=0,unit='�
     if(number(days[date])>0||computedOnly.has(date)) active++;
   }
   const ctx=context(canvas,1600,1600);
-  ctx.fillStyle='#faf8f9';ctx.fillRect(0,0,1600,1600);
+  ctx.fillStyle='#f5f7f9';ctx.fillRect(0,0,1600,1600);
   const x=78,w=1444;
-  text(ctx,'PRODUCTION REPORT',x,104,26,{color:'#782448',family:DIGITS});
+  text(ctx,'PRODUCTION REPORT',x,104,26,{color:'#3f5871',family:DIGITS});
   text(ctx,title||'制作記録',x,181,63,{max:1380});
-  text(ctx,start.replaceAll('-','.')+'  –  '+end.replaceAll('-','.'),x,240,30,{color:'#68616a',weight:500});
+  text(ctx,start.replaceAll('-','.')+'  –  '+end.replaceAll('-','.'),x,240,30,{color:'#526372',weight:500});
   const tile=(w-24)/2;
   for(let i=0;i<2;i++)filled(ctx,x+(tile+24)*i,281,tile,132,20,'#fff');
-  text(ctx,'完成',x+29,325,24,{color:'#68616a'});
+  text(ctx,'完成',x+29,325,24,{color:'#526372'});
   text(ctx,txtNumber(number(total))+' '+unit,x+30,385,49,{max:tile-55});
-  text(ctx,'制作日数',x+tile+54,325,24,{color:'#68616a'});
+  text(ctx,'制作日数',x+tile+54,325,24,{color:'#526372'});
   text(ctx,txtNumber(active)+' 日',x+tile+54,385,49,{max:tile-55});
   rule(ctx,x,455,w);
   text(ctx,'制作ヒートマップ',x,506,33);
-  text(ctx,'作業量（'+unit+'）',x+w,503,24,{align:'right',color:'#68616a',max:520});
+  text(ctx,'作業量（'+unit+'）',x+w,503,24,{align:'right',color:'#526372',max:520});
   const cols=months.length===1?1:months.length<=4?2:months.length<=12?3:4;
   const rows=Math.ceil(months.length/cols);
   const top=546, bottom=1459, gapX=22,gapY=14;
@@ -100,13 +99,13 @@ export function drawReport(canvas,{days={},workDays=[],start,end,total=0,unit='�
     const last=next.getUTCDate();
     const inDayText=cell>=30;
     const gap=cell>=34?4:3;
-    WEEKDAY.forEach((wd,j)=>text(ctx,wd,gx+(j+.5)*cell,gy-4,tiny?11:Math.min(19,cell*.42),{align:'center',color:'#6c656d'}));
+    WEEKDAY.forEach((wd,j)=>text(ctx,wd,gx+(j+.5)*cell,gy-4,tiny?11:Math.min(19,cell*.42),{align:'center',color:'#526372'}));
     for(let day=1;day<=last;day++){
       const date=iso(year,month,day);
       if(date<start||date>end)continue;
       const amount=number(days[date]);
       const slot=first+day-1,xx=gx+slot%7*cell+gap/2,yy=gy+Math.floor(slot/7)*cell+gap/2;
-      filled(ctx,xx,yy,cell-gap,cell-gap,cell>=35?4:2,rose(amount));
+      filled(ctx,xx,yy,cell-gap,cell-gap,cell>=35?4:2,shade(amount));
       if(inDayText)text(ctx,String(day),xx+(cell-gap)/2,yy+(cell-gap)*.66,Math.min(25,Math.round(cell*.40)),{align:'center',color:amount>=6?'#fff':'#393339',family:DIGITS});
       if(!amount&&computedOnly.has(date)){
         const marker=Math.min(7,Math.max(3,(cell-gap)/5));
@@ -116,8 +115,8 @@ export function drawReport(canvas,{days={},workDays=[],start,end,total=0,unit='�
     }
   });
   let lx=x;
-  for(const color of ROSE){filled(ctx,lx,1510,27,27,4,color);lx+=34;}
-  text(ctx,'作業量：少ない → 多い',lx+13,1534,25,{color:'#68616a'});
+  for(const color of heatPalette){filled(ctx,lx,1510,27,27,4,color);lx+=34;}
+  text(ctx,'作業量：少ない → 多い',lx+13,1534,25,{color:'#526372'});
   return canvas;
 }
 /** Convert each pixel to the nearest of solid white, black, red, yellow. */

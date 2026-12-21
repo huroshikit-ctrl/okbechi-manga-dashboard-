@@ -1,6 +1,6 @@
-export const colors=['#E7A11C','#70B64B','#15AD9B','#EF7840','#8B73E0'];
-export const rose=['#F0F1F3','#F9DCE6','#F2AEC7','#E6759E','#BD386B','#7C1740'];
-export const shade=n=>rose[n===0?0:n===1?1:n<=3?2:n<=5?3:n<=8?4:5];
+export const colors=['#886534','#526C50','#366E75','#935845','#6B608D'];
+export const heatPalette=["#F0F2F4","#DCE7F0","#BCCDDD","#8EA8BF","#607D99","#3F5871"];
+export const shade=n=>heatPalette[n===0?0:n===1?1:n<=3?2:n<=5?3:n<=8?4:5];
 export const id=()=>globalThis.crypto.randomUUID();
 export const dateKey=(d=new Date(), tz='Asia/Tokyo')=>new Intl.DateTimeFormat('sv-SE',{timeZone:tz,dateStyle:'short'}).format(d);
 export const add=(day,n)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
