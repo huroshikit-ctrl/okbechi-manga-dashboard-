@@ -92,9 +92,15 @@ function newProject(){
  $('#modal form').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target);const p={id:id(),name:f.get('name').trim(),episode:'',category:f.get('category'),workflow:'manga',closed:false,memo:f.get('memo').trim()};const n=structuredClone(s);n.projects.push(p);save(n,'作品を追加しました',()=>selectProject(p))}
 }
 function settings(){
- dialog('<h2>設定とバックアップ</h2><div class="form"><p>'+(storeMode==='local'?'ブラウザのデータを消す前にJSONを保存してください。':'このサーバーに保存します。定期的にJSONを保存してください。')+'</p><div class="flex"><button data-action="category">作品種別を追加</button><button data-action="workflow">工程セットを追加</button></div><div class="flex"><button data-action="backup">JSONを保存</button><label>JSONから置き換える <input id="restore" type="file" accept=".json,application/json"></label></div><form id="tzForm"><label>タイムゾーン<input required id="tz" maxlength="80" value="'+e(s.timezone)+'"></label><button>タイムゾーンを保存</button></form><div class="actions"><button data-action="dismiss">閉じる</button></div></div>');
+ dialog('<h2>設定とバックアップ</h2><div class="form"><p>'+(storeMode==='local'?'ブラウザのデータを消す前にJSONを保存してください。':'このサーバーに保存します。定期的にJSONを保存してください。')+'</p><div class="toolbar"><strong>作品カテゴリー</strong><button data-action="category">＋ 追加</button></div>'+categorySettings()+'<div class="flex"><button data-action="workflow">工程セットを追加</button></div><div class="flex"><button data-action="backup">JSONを保存</button><label>JSONから置き換える <input id="restore" type="file" accept=".json,application/json"></label></div><form id="tzForm"><label>タイムゾーン<input required id="tz" maxlength="80" value="'+e(s.timezone)+'"></label><button>タイムゾーンを保存</button></form><div class="actions"><button data-action="dismiss">閉じる</button></div></div>');
  $('#tzForm').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s);n.timezone=$('#tz').value.trim();save(n,'タイムゾーンを保存しました',()=>{resetCalendar();close();render()})};
  $('#restore').onchange=async ev=>{const file=ev.target.files[0];if(!file)return;try{if(file.size>5000000)throw new Error('ファイルが大きすぎます。');const n=parseState(JSON.parse(await file.text()));dialog('<h2>バックアップから置き換えますか？</h2><p class="details">現在 '+s.records.length+'件 → バックアップ '+n.records.length+'件。合算はしません。必要なら先に現在のJSONを保存してください。</p><div class="actions"><button data-action="backup">現在のJSONを保存</button><button data-action="settings">戻る</button><button class="primary" id="applyImport">置き換える</button></div>');$('#applyImport').onclick=()=>save(n,'バックアップを復元しました',()=>{selected=units(s)[0]||'';resetCalendar();go('top')})}catch(x){note(x.message||'バックアップを読み込めませんでした。')}};
+}
+function categorySettings(){return '<div class="form">'+s.categories.map(x=>'<div class="toolbar"><span>'+swatch(x)+e(x.name)+'</span><button data-action="editCategory" data-id="'+x.id+'">編集</button></div>').join('')+'</div>'}
+function editCategory(k){
+ const item=s.categories.find(x=>x.id===k);if(!item)return;
+ dialog('<h2>カテゴリーを編集</h2><form id="editCategoryForm" class="form"><label>名前<input name="name" required maxlength="50" value="'+e(item.name)+'"></label><label>表示色<input name="color" type="color" value="'+item.color+'"></label><div class="actions"><button type="button" data-action="settings">戻る</button><button class="primary">保存する</button></div></form>');
+ $('#editCategoryForm').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target),n=structuredClone(s),target=n.categories.find(x=>x.id===k);target.name=f.get('name').trim();target.color=f.get('color');save(n,'カテゴリーを更新しました',()=>settings())}
 }
 function custom(type){
  const isCat=type==='category';
@@ -167,7 +173,7 @@ document.addEventListener('click',ev=>{
  case 'closeProject':return placeholderConfirm(p.closed?'制作中に戻しますか？':'この話を完了しますか？','登録済みの制作記録はそのまま残ります。',()=>{const n=structuredClone(s);n.projects.find(x=>x.id===active).closed=!p.closed;save(n,'作品を更新しました',()=>go('top'))});
  case 'period':{const t=today(),y=Number(t.slice(0,4));range=k==='this'?[y+'-01-01',y+'-12-31']:k==='prev'?[(y-1)+'-01-01',(y-1)+'-12-31']:[add(t,-364),t];return render()}
  case 'backup':return download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'制作記録_'+today()+'.json');
- case 'category':case 'workflow':return custom(a);case 'report':return report();case 'summary':return summary(k);case 'paper':return paper();
+ case 'category':case 'workflow':return custom(a);case 'editCategory':return editCategory(k);case 'report':return report();case 'summary':return summary(k);case 'paper':return paper();
  case 'sample': return placeholderConfirm('架空サンプルを入れますか？','実在の制作データは含まれていません。',()=>save(sample(),'架空サンプルを入れました',()=>{close();render()}));
  }
 });
