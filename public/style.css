@@ -23,3 +23,19 @@
 .segment-track>span{display:block;height:100%;background:var(--cat);min-width:0}
 @media(max-width:850px){.dashboard-head{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-head .card:nth-child(3){border-right:0}.dashboard-head .card:nth-child(n+4){border-top:1px solid var(--line)}}
 @media(max-width:690px){.dashboard-head{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-head .card:nth-child(3){border-right:1px solid var(--line)}.dashboard-head .card:nth-child(2n){border-right:0}.dashboard-head .card:nth-child(n+3){border-top:1px solid var(--line)}.dashboard-head .card{padding:10px}.dashboard-main{grid-template-columns:1fr}}
+
+/* Stronger hierarchy for annual completion and weekly production. */
+.dashboard-summary{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:14px;margin:18px 0 22px}
+.dashboard-summary .card{display:flex;flex-direction:column;justify-content:center;min-height:160px}
+.dashboard-summary h2{font-size:clamp(16px,1.7vw,22px);font-weight:650;margin-bottom:10px}
+.annual-completion .number{font-size:clamp(66px,10vw,118px);line-height:.98;letter-spacing:-.045em}
+.monthly-completion .number{font-size:clamp(42px,6vw,70px)}
+.weekly-panel{margin:0 0 24px}
+.weekly-panel>h2{font-size:clamp(19px,2vw,25px);margin-bottom:10px}
+.weekly-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--line)}
+.weekly-stat{padding:14px 18px;border-right:1px solid var(--line);min-width:0}
+.weekly-stat:last-child{border-right:0}
+.weekly-stat h3{font-size:clamp(14px,1.4vw,18px);font-weight:650;margin-bottom:8px}
+.weekly-stat .number{font-size:clamp(30px,4vw,48px)}
+.weekly-range{margin-top:8px;text-align:right;font-size:12px}
+@media(max-width:690px){.dashboard-summary{grid-template-columns:1fr 1fr;gap:8px}.dashboard-summary .card{min-height:125px;padding:12px}.annual-completion .number{font-size:clamp(48px,12vw,76px)}.monthly-completion .number{font-size:clamp(35px,8vw,54px)}.weekly-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-stat:nth-child(2){border-right:0}.weekly-stat:nth-child(n+3){border-top:1px solid var(--line)}.weekly-stat{padding:12px}}
