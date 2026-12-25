@@ -1,4 +1,4 @@
-import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,heatPalette,id,colors} from './core.mjs';
+import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,heatPalette,id,colors,normalizeRecords} from './core.mjs';
 import {drawReport,drawPaper,rotatePaper} from './export.mjs';
 const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slot='creative-production-tracker-v1';
@@ -52,16 +52,16 @@ function top(){
 }
 function viewInput(){
  const p=s.projects.find(p=>p.id===active); if(!p)return top(); const c=cat(p),w=of(p);
- const earlier=w.stages.map((_,i)=>s.records.filter(r=>r.project===p.id&&r.id!==editing).reduce((n,r)=>n+r.counts[i],0));
+ const earlier=w.stages.map((_,i)=>s.records.flatMap(day=>day.entries||[day]).filter(r=>r.project===p.id&&r.id!==editing).reduce((n,r)=>n+r.counts[i],0));
  return '<div class="headrow"><button data-action="top">〈 戻る</button><strong>'+swatch(c)+e(c.name)+'</strong><select aria-label="作品・話" data-field="active">'+opt(s.projects.filter(x=>(!x.closed||x.id===p.id)&&x.category===p.category).map(x=>[x.id,project(x)]),p.id)+'</select><button data-action="new">＋ 追加</button><button data-action="closeProject">'+(p.closed?'制作中に戻す':'この話を完了')+'</button></div>'+
  '<div class="inputgrid"><aside class="sidebar"><p class="muted">作業日</p><p class="date">'+e(workDate)+'</p><div class="flex"><button data-action="dateToday">今日</button><button data-action="dateYesterday">昨日</button><input type="date" aria-label="別の作業日" data-field="date" value="'+e(workDate)+'"></div><p class="footer"><button data-action="records">直前の記録・訂正</button></p></aside>'+
  '<section style="margin:0;--cat:'+c.color+'"><div class="stage muted"><span>工程</span><span>累計</span><span>今回の追加</span></div>'+w.stages.map((x,i)=>'<div class="stage"><strong>'+e(x)+'</strong><span class="progress">'+earlier[i]+' '+e(w.unit)+'</span><div class="count"><button aria-label="'+e(x)+'を1減らす" data-action="minus" data-id="'+i+'" '+(!counts[i]?'disabled':'')+'>−</button><input type="number" min="0" max="99999" inputmode="numeric" aria-label="'+e(x)+'の追加数" data-stage="'+i+'" value="'+(counts[i]||0)+'"><button aria-label="'+e(x)+'を1増やす" data-action="plus" data-id="'+i+'">＋</button></div></div>').join('')+'</section></div>'+
  '<div class="actions">'+(!editing?'<button data-action="workOnly">作業のみ記録</button>':'')+'<button data-action="cancelEdit">取消</button><button id="review" class="primary" data-action="confirm" '+(counts.some(Boolean)?'':'disabled')+'>'+(editing?'訂正を確認':'まとめて確認 →')+'</button></div>'
 }
 function records(){
- const rows=s.records.filter(r=>!recordFilter||r.project===recordFilter).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,250);
+ const rows=s.records.filter(day=>(day.entries||[day]).some(r=>!recordFilter||r.project===recordFilter)).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,250);
  return '<section><div class="toolbar"><h2>記録の確認・訂正</h2><button data-action="top">閉じる</button></div><label>作品 <select data-field="recordFilter">'+opt([['','すべて'],...s.projects.map(p=>[p.id,project(p)])],recordFilter)+'</select></label>'+
- rows.map(r=>{const p=s.projects.find(p=>p.id===r.project),w=of(p);return '<div class="historyrow toolbar"><div><strong>'+swatch(cat(p))+e(project(p))+'</strong> <small>'+r.date+'</small><p>'+e(r.workOnly?'作業のみ':r.counts.map((n,i)=>n?w.stages[i]+' '+n+w.unit:'').filter(Boolean).join(' ／ '))+'</p></div><div class="flex">'+(!r.workOnly?'<button data-action="edit" data-id="'+r.id+'">訂正</button>':'')+'<button data-action="remove" data-id="'+r.id+'">取り消す</button></div></div>'}).join('')+
+ rows.map(day=>'<div class="historyrow"><strong>'+day.date+'</strong> <small>作業時間 '+(day.workMinutes||0)+'分</small>'+ (day.entries||[day]).filter(r=>!recordFilter||r.project===recordFilter).map(r=>{const p=s.projects.find(p=>p.id===r.project),w=of(p);return '<div class="toolbar"><div><strong>'+swatch(cat(p))+e(project(p))+'</strong><p>'+e(r.workOnly?'作業のみ':r.counts.map((n,i)=>n?w.stages[i]+' '+n+w.unit:'').filter(Boolean).join(' ／ '))+'</p></div><div class="flex"><button data-action="edit" data-id="'+r.id+'">訂正</button><button data-action="remove" data-id="'+r.id+'">取り消す</button></div></div>'}).join('')+'</div>').join('')+
  '<p class="footer">'+(rows.length?'最大250件を表示。必要なら作品を絞り込んでください。':'記録はありません。')+'</p></section>'
 }
 function archive(){
@@ -75,10 +75,10 @@ function render(){
 }
 function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);workMinutes=r?.workMinutes||0;go('input')}
 function confirmInput(only=false){const p=s.projects.find(x=>x.id===active);if(!p||!validDay(workDate)||(!only&&!counts.some(Boolean)))return;
- const w=of(p),c=cat(p),d=counts.slice(),r={id:editing||id(),project:p.id,date:workDate,counts:only?d.map(()=>0):d,workOnly:only,workMinutes};
+ const w=of(p),c=cat(p),d=counts.slice(),entry={id:editing||id(),project:p.id,counts:only?d.map(()=>0):d,workOnly:only};
  dialog('<h2>この内容で'+(editing?'訂正':'登録')+'しますか？</h2><div class="details">'+swatch(c)+e(project(p))+'　<small>'+e(workDate)+'</small></div>'+
  (only?'<p>作業のみ（数量なし）</p>':d.map((n,i)=>n?'<div class="stage"><strong>'+swatch(c)+e(w.stages[i])+'</strong><span></span><strong>'+n+' '+e(w.unit)+'</strong></div>':'').join(''))+'<div class="actions"><button data-action="dismiss">戻る</button><button class="primary" id="doSave">'+(editing?'訂正する':only?'作業を登録する':d.filter(Boolean).length+'工程を登録する')+'</button></div>');
- $('#doSave').onclick=()=>{const next=structuredClone(s);const i=next.records.findIndex(x=>x.id===r.id);if(i>=0)next.records[i]=r;else next.records.push(r);save(next,'保存しました',()=>{const wasEditing=editing;editing='';counts=w.stages.map(()=>0);if(wasEditing)go('records');else{close();render()}})}
+ $('#doSave').onclick=()=>{const next=structuredClone(s);let day=next.records.find(x=>x.date===workDate);if(!day){day={id:'day-'+workDate,date:workDate,entries:[],workMinutes:0};next.records.push(day)}if(!day.entries)day.entries=[{id:day.id,project:day.project,counts:day.counts,workOnly:day.workOnly}];if(editing){for(const x of next.records){const j=x.entries?.findIndex(y=>y.id===editing)??-1;if(j>=0){x.entries[j]=entry;break}}}else day.entries.push(entry);day.workMinutes=workMinutes;save(next,'保存しました',()=>{const wasEditing=editing;editing='';counts=w.stages.map(()=>0);if(wasEditing)go('records');else{close();render()}})}
 }
 function newProject(){
  dialog('<h2>作品を追加</h2><form class="form"><label>作品名<input required maxlength="100" name="name"></label><label>カテゴリー<select name="category">'+opt(s.categories.map(c=>[c.id,c.name]))+'</select></label><label>メモ<textarea name="memo" rows="3"></textarea></label><div class="actions"><button type="button" data-action="dismiss">戻る</button><button class="primary">追加する</button></div></form>');
@@ -141,8 +141,8 @@ document.addEventListener('click',ev=>{
  case 'plus':case 'minus':{const i=Number(k);counts[i]=Math.min(99999,Math.max(0,(counts[i]||0)+(a==='plus'?1:-1)));render();document.querySelector('[data-action="'+a+'"][data-id="'+k+'"]')?.focus();return}
  case 'dateToday':case 'dateYesterday':workDate=a==='dateToday'?today():add(today(),-1);return render();
  case 'cancelEdit':{const h=editing?'records':'top';editing='';counts=[];return go(h)}
- case 'edit':{const r=s.records.find(x=>x.id===k);return selectProject(s.projects.find(p=>p.id===r.project),r)}
- case 'remove':return placeholderConfirm('この記録を取り消しますか？','確定すると、この記録が集計から外れます。',()=>{const n=structuredClone(s);n.records=n.records.filter(x=>x.id!==k);save(n,'記録を取り消しました',()=>{close();render()})});
+ case 'edit':{const day=s.records.find(x=>(x.entries||[x]).some(y=>y.id===k));const r=(day.entries||[day]).find(y=>y.id===k);return selectProject(s.projects.find(p=>p.id===r.project),{...r,date:day.date,workMinutes:day.workMinutes})}
+ case 'remove':return placeholderConfirm('この記録を取り消しますか？','確定すると、この記録が集計から外れます。',()=>{const n=structuredClone(s);n.records=n.records.map(day=>({...day,entries:(day.entries||[day]).filter(x=>x.id!==k)})).filter(day=>(day.entries||[]).length);save(n,'記録を取り消しました',()=>{close();render()})});
  case 'closeProject':return placeholderConfirm(p.closed?'制作中に戻しますか？':'この話を完了しますか？','登録済みの制作記録はそのまま残ります。',()=>{const n=structuredClone(s);n.projects.find(x=>x.id===active).closed=!p.closed;save(n,'作品を更新しました',()=>go('top'))});
  case 'period':{const t=today(),y=Number(t.slice(0,4));range=k==='this'?[y+'-01-01',y+'-12-31']:k==='prev'?[(y-1)+'-01-01',(y-1)+'-12-31']:[add(t,-364),t];return render()}
  case 'backup':return download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'制作記録_'+today()+'.json');
