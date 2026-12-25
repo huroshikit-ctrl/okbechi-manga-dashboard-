@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay,goalTarget,goalProgress} from '../public/core.mjs';
+import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay,goalTarget,goalProgress,normalizeRecords} from '../public/core.mjs';
 const fixture=()=>{
  const s=fresh();
  s.projects=[
@@ -50,4 +50,20 @@ test('monthly and annual goal helpers remain separate',()=>{
  assert.equal(goalTarget(s,2027,null,'ページ'),300);
  assert.equal(goalTarget(s,2027,1,'ページ'),25);
  assert.deepEqual(goalProgress(12,20),{actual:12,target:20,rate:60,remaining:8});
+});
+
+test('daily records can contain multiple project entries',()=>{
+ const rows=[
+  {id:'a',project:'m',date:'2027-02-01',counts:[1,0,0,2],workOnly:false,workMinutes:35},
+  {id:'b',project:'m',date:'2027-02-01',counts:[0,1,0,1],workOnly:false,workMinutes:20},
+  {id:'c',project:'m',date:'2027-02-02',counts:[0,0,0,0],workOnly:true}
+ ];
+ const days=normalizeRecords(rows);
+ assert.equal(days.length,2);
+ assert.equal(days[0].entries.length,2);
+ assert.equal(days[0].workMinutes,55);
+ assert.equal(days[1].entries[0].workOnly,true);
+ const s=fixture();
+ s.records=[{id:'day-2027-02-01',date:'2027-02-01',workMinutes:55,entries:days[0].entries}];
+ assert.equal(parseState(s).records[0].entries.length,2);
 });
