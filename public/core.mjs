@@ -31,7 +31,7 @@ export function normalizeRecords(records){
 export function parseState(s){
  if(!s||s.version!==1||!line(s.timezone,80))throw new Error('未対応のバックアップ形式です。');
  dateKey(new Date(),s.timezone);
- const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f\\d]{6}$/i.test(c.color),64);
+ const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f0-9]{6}$/i.test(c.color),64);
  const ws=index(s.workflows,w=>line(w.label,50)&&line(w.unit,12)&&Array.isArray(w.stages)&&w.stages.length<=12&&w.stages.every(x=>line(x,32))&&new Set(w.stages).size===w.stages.length&&integer(w.done,0,w.stages.length-1),64);
  const ps=index(s.projects,p=>line(p.name,100)&&(p.episode===''||line(p.episode,60))&&cs.has(p.category)&&ws.has(p.workflow)&&typeof p.closed==='boolean',5000);
  const ids=new Set();
