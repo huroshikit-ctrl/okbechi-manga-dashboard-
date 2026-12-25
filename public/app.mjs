@@ -49,7 +49,7 @@ function top(){
  return '<section class="stats"><article class="card"><div class="toolbar"><h2>'+year+'年の完成</h2><button data-action="goals">目標設定</button></div><div class="number">'+(annual.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(annual.get(u)||0,annualGoal)+'<p class="muted">制作日数 '+annualM.activeDays.size+'日・作業時間 '+Math.floor(annualM.workMinutes/60)+'時間'+annualM.workMinutes%60+'分</p></article><article class="card"><h2>今月の完成</h2><div class="number">'+(monthly.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(monthly.get(u)||0,monthlyGoal)+'<p class="muted">制作日数 '+monthlyM.activeDays.size+'日・作業時間 '+Math.floor(monthlyM.workMinutes/60)+'時間'+monthlyM.workMinutes%60+'分</p></article></section>'+
  '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
  '<article class="card"><div class="toolbar"><h2>今月の完成'+(selected==='ページ'?'ページ':'')+'</h2></div>'+(selected?s.categories.map(c=>'<div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+(categories.get(c.id)||0)+e(selected)+'</strong></div><div class="bar"><span style="--cat:'+c.color+';width:'+((categories.get(c.id)||0)*100/max)+'%"></span></div>').join(''):'<p class="muted">種別ごとの量は単位を選ぶと表示されます。</p>')+'</article></div>'+
- '<section><div class="toolbar"><h2>制作を記録する</h2><button data-action="new">＋ 作品・話を追加</button></div>'+
+ '<section><div class="toolbar"><h2>制作を記録する</h2><div class="flex"><button data-action="summary" data-id="month">月間レポート</button><button data-action="summary" data-id="year">年間レポート</button><button data-action="new">＋ 作品・話を追加</button></div></div>'+
  '<div class="cards">'+s.categories.map(c=>{const ps=seen.filter(p=>p.category===c.id);return '<article class="card"><strong>'+swatch(c)+e(c.name)+'</strong>'+ps.map(p=>'<button class="choose" data-action="input" data-id="'+p.id+'">'+e(project(p))+'</button>').join('')+(ps.length?'':'<p class="muted">進行中の作品なし</p>')+'</article>'}).join('')+'</div>'+
  (!s.records.length&&!s.projects.length?'<p class="footer">まず作品を追加するか、<button data-action="sample">架空サンプルで試す</button></p>':'')+
  '</section><div class="footer"><button data-action="records">記録の確認・訂正</button> <small>'+(storeMode==='server'?'サーバー保存':'このブラウザに保存')+'</small></div>'
@@ -125,6 +125,13 @@ function report(){
  const c=$('#out'),m=metrics(s,...range,selected);
  try{drawReport(c,{days:Object.fromEntries(m.days),workDays:[...m.workOnly],start:range[0],end:range[1],total:m.totals.get(selected)||0,unit:selected,title:'制作レポート'});preparePng($('#saveImg'),c,'制作レポート_'+range[0]+'_'+range[1]+'.png')}catch(x){close();note(x.message)}
 }
+function summary(period){
+ const t=today(),year=t.slice(0,4),m=t.slice(0,7),from=period==='year'?year+'-01-01':m+'-01',to=period==='year'?t:monthEnd(m),title=period==='year'?year+'年の制作レポート':m+'の制作レポート';
+ const u=selected||units(s)[0]||'ページ',all=metrics(s,from,to,u),actual=all.totals.get(u)||0,goal=goalTarget(s,Number(year),period==='year'?null:Number(t.slice(5,7)),u),wf=s.workflows.find(w=>w.unit===u),stageTotals=new Map();
+ for(const day of s.records){if(day.date<from||day.date>to)continue;for(const r of day.entries||[day]){const p=s.projects.find(x=>x.id===r.project),w=of(p);if(w.unit===u)w.stages.forEach((stage,i)=>stageTotals.set(stage,(stageTotals.get(stage)||0)+r.counts[i]))}}
+ dialog('<h2>'+title+'</h2><label>集計単位 <select id="summaryUnit">'+opt(units(s).map(x=>[x,x]),u)+'</select></label><div class="stats"><article class="card"><small>完成数</small><div class="number">'+actual+'<small>'+e(u)+'</small></div><p>'+(goal?'目標 '+goal+'・達成率 '+Math.round(actual/goal*100)+'%':'目標未設定')+'</p></article><article class="card"><small>制作日数・作業時間</small><div class="number">'+all.activeDays.size+'<small>日</small></div><p>'+Math.floor(all.workMinutes/60)+'時間'+all.workMinutes%60+'分</p></article></div><article class="card"><h3>工程別作業量</h3>'+wf.stages.map(stage=>'<div class="flex between"><span>'+e(stage)+'</span><strong>'+(stageTotals.get(stage)||0)+' '+e(u)+'</strong></div>').join('')+'</article><div class="actions"><button data-action="dismiss">閉じる</button></div>');
+ $('#summaryUnit').onchange=()=>{selected=$('#summaryUnit').value;summary(period)}
+}
 function goals(){
  const y=Number(today().slice(0,4)),m=Number(today().slice(5,7)),u=selected||units(s)[0]||'ページ';
  const annual=s.goals.find(g=>g.year===y&&(g.month??null)===null&&g.unit===u)?.target||'';
@@ -157,7 +164,7 @@ document.addEventListener('click',ev=>{
  case 'closeProject':return placeholderConfirm(p.closed?'制作中に戻しますか？':'この話を完了しますか？','登録済みの制作記録はそのまま残ります。',()=>{const n=structuredClone(s);n.projects.find(x=>x.id===active).closed=!p.closed;save(n,'作品を更新しました',()=>go('top'))});
  case 'period':{const t=today(),y=Number(t.slice(0,4));range=k==='this'?[y+'-01-01',y+'-12-31']:k==='prev'?[(y-1)+'-01-01',(y-1)+'-12-31']:[add(t,-364),t];return render()}
  case 'backup':return download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'制作記録_'+today()+'.json');
- case 'category':case 'workflow':return custom(a);case 'report':return report();case 'paper':return paper();
+ case 'category':case 'workflow':return custom(a);case 'report':return report();case 'summary':return summary(k);case 'paper':return paper();
  case 'sample': return placeholderConfirm('架空サンプルを入れますか？','実在の制作データは含まれていません。',()=>save(sample(),'架空サンプルを入れました',()=>{close();render()}));
  }
 });
