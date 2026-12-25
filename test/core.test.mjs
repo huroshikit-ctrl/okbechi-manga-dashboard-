@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay} from '../public/core.mjs';
+import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay,goalTarget,goalProgress} from '../public/core.mjs';
 const fixture=()=>{
  const s=fresh();
  s.projects=[
@@ -43,4 +43,11 @@ test('calendar UTC arithmetic is leap-safe',()=>{
  assert.equal(add('2026-12-31',1),'2027-01-01');
  assert(!validDay('2027-02-29'));
  assert(validDay('2028-02-29'));
+});
+
+test('monthly and annual goal helpers remain separate',()=>{
+ const s=fresh();s.goals=[{year:2027,unit:'ページ',target:300},{year:2027,month:1,unit:'ページ',target:25}];
+ assert.equal(goalTarget(s,2027,null,'ページ'),300);
+ assert.equal(goalTarget(s,2027,1,'ページ'),25);
+ assert.deepEqual(goalProgress(12,20),{actual:12,target:20,rate:60,remaining:8});
 });
