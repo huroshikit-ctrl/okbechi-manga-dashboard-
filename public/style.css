@@ -39,3 +39,9 @@
 .weekly-stat .number{font-size:clamp(30px,4vw,48px)}
 .weekly-range{margin-top:8px;text-align:right;font-size:12px}
 @media(max-width:690px){.dashboard-summary{grid-template-columns:1fr 1fr;gap:8px}.dashboard-summary .card{min-height:125px;padding:12px}.annual-completion .number{font-size:clamp(48px,12vw,76px)}.monthly-completion .number{font-size:clamp(35px,8vw,54px)}.weekly-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-stat:nth-child(2){border-right:0}.weekly-stat:nth-child(n+3){border-top:1px solid var(--line)}.weekly-stat{padding:12px}}
+
+/* Thirty discrete completion memory indicators per category. */
+.memory-track{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;margin-top:8px}
+.memory{display:block;height:14px;min-width:0;border-radius:2px;background:#edf0f3}
+.memory.lit{background:var(--cat)}
+@media(max-width:690px){.memory-track{gap:2px}.memory{height:11px}}
