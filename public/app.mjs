@@ -2,7 +2,7 @@ import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metr
 import {drawReport,drawPaper,rotatePaper} from './export.mjs';
 const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slot='creative-production-tracker-v1';
-let s=fresh(),storeMode='local',etag=null,active='',selected='',editing='',counts=[],workDate='',workMinutes=0,month,range,recordFilter='',busy=false,broken=false,noteTimer=0;
+let s=fresh(),storeMode='local',etag=null,active='',selected='',editing='',counts=[],workDate='',workMinutes=0,month,range,recordFilter='',selectedDay='',busy=false,broken=false,noteTimer=0;
 const today=()=>dateKey(new Date(),s.timezone);
 function note(t){$('#notice').textContent=t;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('#notice').textContent='',5000)}
 function dialog(markup){const d=$('#modal');d.innerHTML=markup;if(!d.open)d.showModal()}
@@ -16,11 +16,11 @@ const cat=p=>s.categories.find(c=>c.id===p.category);
 const stat=(name,map)=>'<div class="card"><h2>'+name+'</h2><div class="numberline">'+units(s).map(u=>'<div class="number">'+(map.get(u)||0)+'<small>'+e(u)+'</small></div>').join('')+'</div></div>';
 const opt=(a,value)=>a.map(([v,t])=>'<option value="'+e(v)+'"'+(v===value?' selected':'')+'>'+e(t)+'</option>').join('');
 const unitField=(allowAll=false)=>'<label class="tool-label">単位 <select data-field="unit">'+opt([...(allowAll?[['','作業日']]:[]),...units(s).map(u=>[u,u])],selected)+'</select></label>';
-function heat(from,to,overview=false){
+function heat(from,to,overview=false,clickable=false){
  let d=add(from,-weekday(from)),stop=add(to,6-weekday(to)),cols=0;const cells=[];
  const {days,workOnly}=metrics(s,from,to,selected);
  while(d<=stop){if(weekday(d)===0)cols++;const v=days.get(d)||0,blank=d<from||d>to;const x=selected?v:(v?1:0);
- cells.push('<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
+ cells.push(clickable?'<button type="button" class="cell day-cell'+(blank?' blank':'')+(d===selectedDay?' picked':'')+'" data-action="selectDay" data-day="'+d+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-label="'+d+'を選択"></button>':'<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
  return '<div class="grid'+(overview?' heat':'')+'" role="img" aria-label="'+from+'から'+to+'までの制作ヒートマップ" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,auto)">'+cells.join('')+'</div>'
 }
 async function persist(next){
@@ -69,10 +69,13 @@ function records(){
  '<p class="footer">'+(rows.length?'最大250件を表示。必要なら作品を絞り込んでください。':'記録はありません。')+'</p></section>'
 }
 function archive(){
- const a=range[0],b=range[1],t=today(), blocks=[];let m=a.slice(0,7);
- for(let n=0;m<=b.slice(0,7)&&n<36;n++){const lo=m+'-01',hi=monthEnd(m);blocks.push('<article class="monthcard"><h3>'+e(m)+'</h3>'+heat(lo<a?a:lo,hi>b?b:hi)+'</article>');m=add(hi,1).slice(0,7)}
- return '<section><div class="toolbar"><h2>過去を見る</h2><button data-action="top">閉じる</button></div><div class="toolbar"><div class="flex"><button data-action="period" data-id="this">今年</button><button data-action="period" data-id="prev">去年</button><button data-action="period" data-id="rolling">直近1年</button></div>'+unitField(true)+'</div><div class="range"><label>開始 <input data-field="start" type="date" value="'+a+'"></label><label>終了 <input data-field="end" type="date" value="'+b+'"></label></div></section>'+
- '<div class="months">'+blocks.join('')+'</div><div class="actions"><button data-action="paper">電子ペーパー用</button><button class="primary" data-action="report">画像を保存</button></div>'
+ const a=range[0],b=range[1],blocks=[];let m=a.slice(0,7);
+ for(let n=0;m<=b.slice(0,7)&&n<36;n++){const lo=m+'-01',hi=monthEnd(m);blocks.push('<article class="monthcard"><h3>'+e(m)+'</h3>'+heat(lo<a?a:lo,hi>b?b:hi,false,true)+'</article>');m=add(hi,1).slice(0,7)}
+ const day=s.records.find(x=>x.date===selectedDay),entries=day?(day.entries||[day]):[];
+ return '<section><div class="toolbar"><h2>カレンダー</h2><button data-action="top">閉じる</button></div><div class="toolbar"><div class="flex"><button data-action="period" data-id="this">今年</button><button data-action="period" data-id="prev">去年</button><button data-action="period" data-id="rolling">直近1年</button></div>'+unitField(true)+'</div><div class="range"><label>開始 <input data-field="start" type="date" value="'+a+'"></label><label>終了 <input data-field="end" type="date" value="'+b+'"></label></div></section>'+
+ '<div class="months">'+blocks.join('')+'</div>'+
+ (selectedDay?'<section class="card"><div class="toolbar"><h2>'+e(selectedDay)+'の記録</h2><button data-action="addDayEntry">＋ この日に作品を追加</button></div><p class="muted">作業時間 '+(day?.workMinutes||0)+'分</p>'+(entries.length?entries.map(r=>{const p=s.projects.find(x=>x.id===r.project),w=of(p);return '<div class="historyrow toolbar"><div><strong>'+swatch(cat(p))+e(project(p))+'</strong><p>'+e(r.workOnly?'作業のみ':r.counts.map((v,i)=>v?w.stages[i]+' '+v+w.unit:'').filter(Boolean).join(' ／ '))+'</p></div><button data-action="edit" data-id="'+r.id+'">訂正</button></div>'}).join(''):'<p class="muted">この日の記録はありません。</p>')+'</section>':'<p class="muted">カレンダーの日付を選ぶと、その日の記録を編集できます。</p>')+
+ '<div class="actions"><button data-action="paper">電子ペーパー用</button><button class="primary" data-action="report">画像を保存</button></div>'
 }
 function render(){
  const h=location.hash.slice(1);$('#clock').textContent=today().replaceAll('-',' / ');$('#app').innerHTML=h==='input'?viewInput():h==='history'?archive():h==='records'?records():top();
@@ -154,7 +157,7 @@ $('#settings').onclick=settings;
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action,k=b.dataset.id,p=s.projects.find(x=>x.id===active);
  switch(a){
- case 'top': return go('top');case 'past':return go('history');case 'goals':return goals();case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
+ case 'top': return go('top');case 'past':return go('history');case 'selectDay':selectedDay=b.dataset.day;return render();case 'addDayEntry':{const ps=s.projects.filter(x=>!x.closed);if(!ps.length)return newProject();dialog('<h2>'+e(selectedDay)+'に追加する作品</h2><div class="form">'+ps.map(x=>'<button data-action="chooseDayProject" data-id="'+x.id+'">'+e(x.name)+'</button>').join('')+'<button data-action="dismiss">戻る</button></div>');return;}case 'chooseDayProject':{const p=s.projects.find(x=>x.id===k);if(p){workDate=selectedDay;selectProject(p)}return;}case 'goals':return goals();case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
  case 'input':return selectProject(s.projects.find(x=>x.id===k));case 'dismiss':return close();case 'confirm':return confirmInput();case 'workOnly':return confirmInput(true);
  case 'plus':case 'minus':{const i=Number(k);counts[i]=Math.min(99999,Math.max(0,(counts[i]||0)+(a==='plus'?1:-1)));render();document.querySelector('[data-action="'+a+'"][data-id="'+k+'"]')?.focus();return}
  case 'dateToday':case 'dateYesterday':workDate=a==='dateToday'?today():add(today(),-1);return render();
