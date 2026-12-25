@@ -31,20 +31,22 @@ export function parseState(s){
 export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
 export function metrics(s,from,to,unit){
  const projects=new Map(s.projects.map(p=>[p.id,p])), workflows=new Map(s.workflows.map(w=>[w.id,w]));
- const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set();
+ const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set(); let workMinutes=0; const activeDays=new Set();
  for(const r of s.records){
   if(r.date<from||r.date>to)continue;
   const p=projects.get(r.project),w=workflows.get(p.workflow);
   if(unit && w.unit!==unit)continue;
-  const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0);
+  const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0); workMinutes+=r.workMinutes||0; if(amount||r.workOnly)activeDays.add(r.date);
   totals.set(w.unit,(totals.get(w.unit)||0)+completed);
   if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
   days.set(r.date,(days.get(r.date)||0)+amount);
   if(r.workOnly)workOnly.add(r.date);
  }
- return {days,totals,categories,workOnly};
+ return {days,totals,categories,workOnly,workMinutes,activeDays};
 }
 export const total=(s,a,b,u)=>metrics(s,a,b,u).totals.get(u)||0;
+export const goalTarget=(s,year,month,unit)=>s.goals.find(g=>g.year===year&&(g.month??null)===(month??null)&&g.unit===unit)?.target||0;
+export const goalProgress=(actual,target)=>({actual,target,rate:target?Math.round(actual/target*100):0,remaining:Math.max(0,target-actual)});
 export const paperTotal=(s,m,u)=>m.endsWith('-01')?0:total(s,m.slice(0,4)+'-01-01',add(m+'-01',-1),u);
 export function sample(){
  const s=fresh(), d=dateKey(), projects=[{id:'sample-m',name:'雨の日の書店',episode:'',category:'c1',workflow:'manga',closed:false}];
