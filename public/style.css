@@ -2,3 +2,5 @@
 
 /* Keep archive tiles and report controls in view even for a single month. */
 .months{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}.monthcard{max-width:360px}dialog canvas{max-height:58vh;width:auto;object-fit:contain}
+
+.goal-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:12px}.goal-line span{font-weight:800;color:#366E75}.card>.bar{margin:8px 0 14px}.card>.muted{margin-top:10px}
