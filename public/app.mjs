@@ -96,7 +96,8 @@ function settings(){
  $('#tzForm').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s);n.timezone=$('#tz').value.trim();save(n,'タイムゾーンを保存しました',()=>{resetCalendar();close();render()})};
  $('#restore').onchange=async ev=>{const file=ev.target.files[0];if(!file)return;try{if(file.size>5000000)throw new Error('ファイルが大きすぎます。');const n=parseState(JSON.parse(await file.text()));dialog('<h2>バックアップから置き換えますか？</h2><p class="details">現在 '+s.records.length+'件 → バックアップ '+n.records.length+'件。合算はしません。必要なら先に現在のJSONを保存してください。</p><div class="actions"><button data-action="backup">現在のJSONを保存</button><button data-action="settings">戻る</button><button class="primary" id="applyImport">置き換える</button></div>');$('#applyImport').onclick=()=>save(n,'バックアップを復元しました',()=>{selected=units(s)[0]||'';resetCalendar();go('top')})}catch(x){note(x.message||'バックアップを読み込めませんでした。')}};
 }
-function categorySettings(){return '<div class="form">'+s.categories.map(x=>'<div class="toolbar"><span>'+swatch(x)+e(x.name)+'</span><button data-action="editCategory" data-id="'+x.id+'">編集</button></div>').join('')+'</div>'}
+function categorySettings(){return '<div class="form">'+s.categories.map(x=>'<div class="toolbar"><span>'+swatch(x)+e(x.name)+'</span><div class="flex"><button data-action="editCategory" data-id="'+x.id+'">編集</button><button data-action="deleteCategory" data-id="'+x.id+'">削除</button></div></div>').join('')+'</div>'}
+function deleteCategory(k){const item=s.categories.find(x=>x.id===k);if(!item)return;const used=s.projects.some(p=>p.category===k);if(used){note('このカテゴリーを使用中の作品があります。先に作品を別カテゴリーへ移してください。');return}placeholderConfirm('カテゴリーを削除しますか？',item.name+' を削除します。作品や制作記録は削除されません。',()=>{const n=structuredClone(s);n.categories=n.categories.filter(x=>x.id!==k);save(n,'カテゴリーを削除しました',()=>settings())})}
 function editCategory(k){
  const item=s.categories.find(x=>x.id===k);if(!item)return;
  dialog('<h2>カテゴリーを編集</h2><form id="editCategoryForm" class="form"><label>名前<input name="name" required maxlength="50" value="'+e(item.name)+'"></label><label>表示色<input name="color" type="color" value="'+item.color+'"></label><div class="actions"><button type="button" data-action="settings">戻る</button><button class="primary">保存する</button></div></form>');
@@ -173,7 +174,7 @@ document.addEventListener('click',ev=>{
  case 'closeProject':return placeholderConfirm(p.closed?'制作中に戻しますか？':'この話を完了しますか？','登録済みの制作記録はそのまま残ります。',()=>{const n=structuredClone(s);n.projects.find(x=>x.id===active).closed=!p.closed;save(n,'作品を更新しました',()=>go('top'))});
  case 'period':{const t=today(),y=Number(t.slice(0,4));range=k==='this'?[y+'-01-01',y+'-12-31']:k==='prev'?[(y-1)+'-01-01',(y-1)+'-12-31']:[add(t,-364),t];return render()}
  case 'backup':return download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'制作記録_'+today()+'.json');
- case 'category':case 'workflow':return custom(a);case 'editCategory':return editCategory(k);case 'report':return report();case 'summary':return summary(k);case 'paper':return paper();
+ case 'category':case 'workflow':return custom(a);case 'editCategory':return editCategory(k);case 'deleteCategory':return deleteCategory(k);case 'report':return report();case 'summary':return summary(k);case 'paper':return paper();
  case 'sample': return placeholderConfirm('架空サンプルを入れますか？','実在の制作データは含まれていません。',()=>save(sample(),'架空サンプルを入れました',()=>{close();render()}));
  }
 });
