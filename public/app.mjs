@@ -39,10 +39,14 @@ async function persist(next){
 async function save(next,text,after){if(busy)return;busy=true;try{await persist(next);if(after)after();else render();note(text)}catch(x){note(x.message||'保存できませんでした。')}finally{busy=false}}
 function top(){
  const t=today(),m=t.slice(0,7),to=add(t,6-weekday(t)),from=add(to,-104);
- const annual=metrics(s,t.slice(0,4)+'-01-01',t,null).totals, monthly=metrics(s,m+'-01',monthEnd(m),null).totals;
- const {categories}=metrics(s,m+'-01',monthEnd(m),selected), max=Math.max(1,...categories.values());
- const seen=s.projects.filter(p=>!p.closed);
- return '<section class="stats">'+stat(t.slice(0,4)+'年の完成',annual)+stat('今月の完成',monthly)+'</section>'+
+ const year=Number(t.slice(0,4)),annualM=metrics(s,year+'-01-01',t,selected),monthlyM=metrics(s,m+'-01',monthEnd(m),selected);
+ const annual=annualM.totals,monthly=monthlyM.totals,{categories}=monthlyM,max=Math.max(1,...categories.values());
+ const seen=s.projects.filter(p=>!p.closed),u=selected||units(s)[0]||'ページ';
+ const annualGoal=s.goals.find(g=>g.year===year&&(g.month??null)===null&&g.unit===u)?.target||0;
+ const monthlyGoal=s.goals.find(g=>g.year===year&&g.month===Number(m.slice(5))&&g.unit===u)?.target||0;
+ const progress=(actual,target)=>target?'<div class="goal-line"><strong>'+actual+' / '+target+' '+e(u)+'</strong><span>'+Math.round(actual/target*100)+'%</span></div><div class="bar"><span style="width:'+Math.min(100,actual/target*100)+'%"></span></div>':'<p class="muted">目標未設定</p>';
+ const seenProjects=s.projects.filter(p=>!p.closed);
+ return '<section class="stats"><article class="card"><div class="toolbar"><h2>'+year+'年の完成</h2><button data-action="goals">目標設定</button></div><div class="number">'+(annual.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(annual.get(u)||0,annualGoal)+'<p class="muted">制作日数 '+annualM.activeDays.size+'日・作業時間 '+Math.floor(annualM.workMinutes/60)+'時間'+annualM.workMinutes%60+'分</p></article><article class="card"><h2>今月の完成</h2><div class="number">'+(monthly.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(monthly.get(u)||0,monthlyGoal)+'<p class="muted">制作日数 '+monthlyM.activeDays.size+'日・作業時間 '+Math.floor(monthlyM.workMinutes/60)+'時間'+monthlyM.workMinutes%60+'分</p></article></section>'+
  '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
  '<article class="card"><div class="toolbar"><h2>今月の完成'+(selected==='ページ'?'ページ':'')+'</h2></div>'+(selected?s.categories.map(c=>'<div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+(categories.get(c.id)||0)+e(selected)+'</strong></div><div class="bar"><span style="--cat:'+c.color+';width:'+((categories.get(c.id)||0)*100/max)+'%"></span></div>').join(''):'<p class="muted">種別ごとの量は単位を選ぶと表示されます。</p>')+'</article></div>'+
  '<section><div class="toolbar"><h2>制作を記録する</h2><button data-action="new">＋ 作品・話を追加</button></div>'+
@@ -121,6 +125,13 @@ function report(){
  const c=$('#out'),m=metrics(s,...range,selected);
  try{drawReport(c,{days:Object.fromEntries(m.days),workDays:[...m.workOnly],start:range[0],end:range[1],total:m.totals.get(selected)||0,unit:selected,title:'制作レポート'});preparePng($('#saveImg'),c,'制作レポート_'+range[0]+'_'+range[1]+'.png')}catch(x){close();note(x.message)}
 }
+function goals(){
+ const y=Number(today().slice(0,4)),m=Number(today().slice(5,7)),u=selected||units(s)[0]||'ページ';
+ const annual=s.goals.find(g=>g.year===y&&(g.month??null)===null&&g.unit===u)?.target||'';
+ const monthly=s.goals.find(g=>g.year===y&&g.month===m&&g.unit===u)?.target||'';
+ dialog('<h2>目標設定</h2><form id="goalForm" class="form"><label>対象単位<select id="goalUnit">'+opt(units(s).map(x=>[x,x]),u)+'</select></label><label>'+y+'年の年間目標<input name="annual" type="number" min="1" max="999999" value="'+annual+'" placeholder="未設定"></label><label>'+y+'年'+m+'月の月間目標<input name="monthly" type="number" min="1" max="999999" value="'+monthly+'" placeholder="未設定"></label><p class="muted">空欄にすると、その目標を解除します。</p><div class="actions"><button type="button" data-action="dismiss">戻る</button><button class="primary">保存する</button></div></form>');
+ $('#goalForm').onsubmit=ev=>{ev.preventDefault();const n=structuredClone(s),f=new FormData(ev.target),unit=$('#goalUnit').value;n.goals=n.goals.filter(g=>!(g.year===y&&g.unit===unit&&(g.month??null)===null)&&!(g.year===y&&g.month===m&&g.unit===unit));if(f.get('annual'))n.goals.push({year:y,unit,target:Number(f.get('annual'))});if(f.get('monthly'))n.goals.push({year:y,month:m,unit,target:Number(f.get('monthly'))});selected=unit;save(n,'目標を保存しました',()=>{close();render()})}
+}
 function paper(u=selected||units(s)[0]){
  if(!u){note('まず工程セットを作ってください。');return}
  const y=Number(month.slice(0,4)),mo=Number(month.slice(5)),g=s.goals.find(x=>x.year===y&&x.unit===u);
@@ -136,7 +147,7 @@ $('#settings').onclick=settings;
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action,k=b.dataset.id,p=s.projects.find(x=>x.id===active);
  switch(a){
- case 'top': return go('top');case 'past':return go('history');case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
+ case 'top': return go('top');case 'past':return go('history');case 'goals':return goals();case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
  case 'input':return selectProject(s.projects.find(x=>x.id===k));case 'dismiss':return close();case 'confirm':return confirmInput();case 'workOnly':return confirmInput(true);
  case 'plus':case 'minus':{const i=Number(k);counts[i]=Math.min(99999,Math.max(0,(counts[i]||0)+(a==='plus'?1:-1)));render();document.querySelector('[data-action="'+a+'"][data-id="'+k+'"]')?.focus();return}
  case 'dateToday':case 'dateYesterday':workDate=a==='dateToday'?today():add(today(),-1);return render();
