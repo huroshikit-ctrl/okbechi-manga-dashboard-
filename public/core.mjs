@@ -8,8 +8,7 @@ export const weekday=day=>new Date(day+'T00:00:00Z').getUTCDay();
 export const monthEnd=m=>{const d=new Date(m+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);return d.toISOString().slice(0,10)};
 export const validDay=d=>typeof d==='string'&&/^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d)&&Number.isFinite(Date.parse(d))&&add(d,0)===d;
 export const defaultWorkflows=[
- {id:'manga',label:'漫画',unit:'ページ',stages:['ネーム','下書き','ペン入れ','完成'],done:3},
- {id:'illust',label:'イラスト',unit:'枚',stages:['ラフ','線画','着彩','納品'],done:3}
+ {id:'manga',label:'漫画',unit:'ページ',stages:['ネーム','下書き','ペン入れ','仕上げ'],done:3}
 ];
 export const fresh=()=>({version:1,timezone:'Asia/Tokyo',categories:['日記漫画','連載','商業書籍','同人誌','単発・PR'].map((name,i)=>({name,id:'c'+i,color:colors[i]})),workflows:structuredClone(defaultWorkflows),projects:[],records:[],goals:[]});
 const line=(x,n)=>typeof x==='string'&&x.trim()===x&&x.length>0&&x.length<=n;
@@ -26,7 +25,7 @@ export function parseState(s){
  const ws=index(s.workflows,w=>line(w.label,50)&&line(w.unit,12)&&Array.isArray(w.stages)&&w.stages.length<=12&&w.stages.every(x=>line(x,32))&&new Set(w.stages).size===w.stages.length&&integer(w.done,0,w.stages.length-1),64);
  const ps=index(s.projects,p=>line(p.name,100)&&(p.episode===''||line(p.episode,60))&&cs.has(p.category)&&ws.has(p.workflow)&&typeof p.closed==='boolean',5000);
  index(s.records,r=>ps.has(r.project)&&validDay(r.date)&&Array.isArray(r.counts)&&r.counts.length===ws.get(ps.get(r.project).workflow).stages.length&&r.counts.every(x=>integer(x,0,99999))&&(r.counts.some(Boolean)||r.workOnly===true)&&typeof r.workOnly==='boolean',25000);
- if(!Array.isArray(s.goals)||s.goals.length>1000||s.goals.some(g=>!g||!integer(g.year,2000,2099)||!line(g.unit,12)||!integer(g.target,1,999999))||new Set(s.goals.map(g=>g.year+'|'+g.unit)).size!==s.goals.length)throw new Error('年間目標の形式が正しくありません。');
+ if(!Array.isArray(s.goals)||s.goals.length>2000||s.goals.some(g=>!g||!integer(g.year,2000,2099)||!line(g.unit,12)||!integer(g.target,1,999999)||(g.month!==undefined&&!integer(g.month,1,12)))||new Set(s.goals.map(g=>g.year+'|'+(g.month??0)+'|'+g.unit)).size!==s.goals.length)throw new Error('目標の形式が正しくありません。');
  return s;
 }
 export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
@@ -40,7 +39,7 @@ export function metrics(s,from,to,unit){
   const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0);
   totals.set(w.unit,(totals.get(w.unit)||0)+completed);
   if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
-  days.set(r.date,(days.get(r.date)||0)+(unit?amount:1));
+  days.set(r.date,(days.get(r.date)||0)+amount);
   if(r.workOnly)workOnly.add(r.date);
  }
  return {days,totals,categories,workOnly};
@@ -48,8 +47,8 @@ export function metrics(s,from,to,unit){
 export const total=(s,a,b,u)=>metrics(s,a,b,u).totals.get(u)||0;
 export const paperTotal=(s,m,u)=>m.endsWith('-01')?0:total(s,m.slice(0,4)+'-01-01',add(m+'-01',-1),u);
 export function sample(){
- const s=fresh(), d=dateKey(), projects=[{id:'sample-m',name:'雨の日の書店',episode:'第1話',category:'c1',workflow:'manga',closed:false},{id:'sample-i',name:'架空の表紙イラスト',episode:'',category:'c4',workflow:'illust',closed:false}];
+ const s=fresh(), d=dateKey(), projects=[{id:'sample-m',name:'雨の日の書店',episode:'',category:'c1',workflow:'manga',closed:false}];
  s.projects=projects;
- for(let i=0;i<83;i++)if((i*17)%19>4)s.records.push({id:'demo-'+i,project:i%8===4?'sample-i':'sample-m',date:add(d,-i),counts:[i%3,0,i%4,(i+1)%4],workOnly:i%3===0});
+ for(let i=0;i<83;i++)if((i*17)%19>4)s.records.push({id:'demo-'+i,project:'sample-m',date:add(d,-i),counts:[i%3,0,i%4,(i+1)%4],workOnly:i%3===0});
  return parseState(s);
 }
