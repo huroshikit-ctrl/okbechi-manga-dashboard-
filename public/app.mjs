@@ -1,4 +1,4 @@
-import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,heatPalette,id,colors,normalizeRecords} from './core.mjs';
+import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metrics,total,paperTotal,shade,heatPalette,id,colors,normalizeRecords,goalTarget} from './core.mjs';
 import {drawReport,drawPaper,rotatePaper} from './export.mjs';
 const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slot='creative-production-tracker-v1';
