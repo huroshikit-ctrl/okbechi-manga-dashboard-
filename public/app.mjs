@@ -77,7 +77,7 @@ function archive(){
 function render(){
  const h=location.hash.slice(1);$('#clock').textContent=today().replaceAll('-',' / ');$('#app').innerHTML=h==='input'?viewInput():h==='history'?archive():h==='records'?records():top();
 }
-function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);workMinutes=r?.workMinutes||0;go('input')}
+function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);const day=s.records.find(x=>x.date===workDate);workMinutes=r?.workMinutes??day?.workMinutes??0;go('input')}
 function confirmInput(only=false){const p=s.projects.find(x=>x.id===active);if(!p||!validDay(workDate)||(!only&&!counts.some(Boolean)))return;
  const w=of(p),c=cat(p),d=counts.slice(),entry={id:editing||id(),project:p.id,counts:only?d.map(()=>0):d,workOnly:only};
  dialog('<h2>この内容で'+(editing?'訂正':'登録')+'しますか？</h2><div class="details">'+swatch(c)+e(project(p))+'　<small>'+e(workDate)+'</small></div>'+
