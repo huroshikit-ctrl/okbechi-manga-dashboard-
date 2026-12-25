@@ -7,7 +7,7 @@ const today=()=>dateKey(new Date(),s.timezone);
 function note(t){$('#notice').textContent=t;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('#notice').textContent='',5000)}
 function dialog(markup){const d=$('#modal');d.innerHTML=markup;if(!d.open)d.showModal()}
 function close(){if($('#modal').open)$('#modal').close()}
-function resetCalendar(){month=today().slice(0,7);range=[month+'-01',monthEnd(month)];workDate=today()}
+function resetCalendar(){month=today().slice(0,7);range=[month+'-01',monthEnd(month)];workDate=today();selectedDay=today()}
 function go(hash){close();if(location.hash==='#'+hash)render();else location.hash=hash}
 function swatch(c){return '<i class="swatch" style="--cat:'+c.color+'" aria-hidden="true"></i>'}
 const project=p=>p.name;
@@ -20,7 +20,7 @@ function heat(from,to,overview=false,clickable=false){
  let d=add(from,-weekday(from)),stop=add(to,6-weekday(to)),cols=0;const cells=[];
  const {days,workOnly}=metrics(s,from,to,selected);
  while(d<=stop){if(weekday(d)===0)cols++;const v=days.get(d)||0,blank=d<from||d>to;const x=selected?v:(v?1:0);
- cells.push(clickable?'<button type="button" class="cell day-cell'+(blank?' blank':'')+(d===selectedDay?' picked':'')+'" data-action="selectDay" data-day="'+d+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-label="'+d+'を選択"></button>':'<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
+ cells.push(clickable?'<button type="button" class="cell day-cell'+(blank?' blank':'')+(d===selectedDay?' picked':'')+'" data-action="selectDay" data-day="'+d+'" '+(blank?'disabled':'')+' style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-label="'+d+'を選択"></button>':'<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
  return '<div class="grid'+(overview?' heat':'')+'" role="img" aria-label="'+from+'から'+to+'までの制作ヒートマップ" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,auto)">'+cells.join('')+'</div>'
 }
 async function persist(next){
