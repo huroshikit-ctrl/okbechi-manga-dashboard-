@@ -38,18 +38,20 @@ async function persist(next){
 }
 async function save(next,text,after){if(busy)return;busy=true;try{await persist(next);if(after)after();else render();note(text)}catch(x){note(x.message||'保存できませんでした。')}finally{busy=false}}
 function top(){
- const t=today(),m=t.slice(0,7),to=add(t,6-weekday(t)),from=add(to,-104);
+ const t=today(),m=t.slice(0,7),weekStart=add(t,-weekday(t)),weekEnd=add(weekStart,6),to=weekEnd,from=add(to,-104);
  const year=Number(t.slice(0,4)),annualM=metrics(s,year+'-01-01',t,selected),monthlyM=metrics(s,m+'-01',monthEnd(m),selected);
- const annual=annualM.totals,monthly=monthlyM.totals,{categories}=monthlyM,max=Math.max(1,...categories.values());
- const seen=s.projects.filter(p=>!p.closed),u=selected||units(s)[0]||'ページ';
- const annualGoal=s.goals.find(g=>g.year===year&&(g.month??null)===null&&g.unit===u)?.target||0;
- const monthlyGoal=s.goals.find(g=>g.year===year&&g.month===Number(m.slice(5))&&g.unit===u)?.target||0;
- const progress=(actual,target)=>target?'<div class="goal-line"><strong>'+actual+' / '+target+' '+e(u)+'</strong><span>'+Math.round(actual/target*100)+'%</span></div><div class="bar"><span style="width:'+Math.min(100,actual/target*100)+'%"></span></div>':'<p class="muted">目標未設定</p>';
- const seenProjects=s.projects.filter(p=>!p.closed);
- return '<section class="stats"><article class="card"><div class="toolbar"><h2>'+year+'年の完成</h2><button data-action="goals">目標設定</button></div><div class="number">'+(annual.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(annual.get(u)||0,annualGoal)+'<p class="muted">制作日数 '+annualM.activeDays.size+'日・作業時間 '+Math.floor(annualM.workMinutes/60)+'時間'+annualM.workMinutes%60+'分</p></article><article class="card"><h2>今月の完成</h2><div class="number">'+(monthly.get(u)||0)+'<small>'+e(u)+'</small></div>'+progress(monthly.get(u)||0,monthlyGoal)+'<p class="muted">制作日数 '+monthlyM.activeDays.size+'日・作業時間 '+Math.floor(monthlyM.workMinutes/60)+'時間'+monthlyM.workMinutes%60+'分</p></article></section>'+
- '<div class="dash"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2>'+unitField(true)+'</div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">単位を混ぜず、作業した日を表示しています。</p>')+'<button data-action="past">過去を見る</button></article>'+
- '<article class="card"><div class="toolbar"><h2>今月の完成'+(selected==='ページ'?'ページ':'')+'</h2></div>'+(selected?s.categories.map(c=>'<div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+(categories.get(c.id)||0)+e(selected)+'</strong></div><div class="bar"><span style="--cat:'+c.color+';width:'+((categories.get(c.id)||0)*100/max)+'%"></span></div>').join(''):'<p class="muted">種別ごとの量は単位を選ぶと表示されます。</p>')+'</article></div>'+
- '<section><div class="toolbar"><h2>制作を記録する</h2><div class="flex"><button data-action="summary" data-id="month">月間レポート</button><button data-action="summary" data-id="year">年間レポート</button><button data-action="new">＋ 作品・話を追加</button></div></div>'+
+ const annual=annualM.totals,monthly=monthlyM.totals,u=selected||units(s)[0]||'ページ';
+ const stageTotals=new Map();
+ for(const w of s.workflows)for(const stage of w.stages)stageTotals.set(stage,0);
+ const projects=new Map(s.projects.map(p=>[p.id,p])),workflows=new Map(s.workflows.map(w=>[w.id,w]));
+ for(const day of s.records){if(day.date<weekStart||day.date>weekEnd)continue;for(const r of day.entries||[day]){const p=projects.get(r.project),w=p&&workflows.get(p.workflow);if(!w)continue;w.stages.forEach((stage,i)=>stageTotals.set(stage,(stageTotals.get(stage)||0)+(r.counts[i]||0)))}}
+ const weeklyStages=[...stageTotals.entries()];
+ const {categories}=monthlyM,max=Math.max(1,...categories.values());
+ const seen=s.projects.filter(p=>!p.closed);
+ return '<section class="stats dashboard-head"><article class="card"><h2>'+year+'年 <small>完成</small></h2><div class="number">'+(annual.get(u)||0)+'<small>'+e(u)+'</small></div></article><article class="card"><h2>今月</h2><div class="number">'+(monthly.get(u)||0)+'<small>'+e(u)+'</small></div></article>'+weeklyStages.map(([stage,value])=>'<article class="card weekly-stat"><h2>'+e(stage)+'</h2><div class="number">'+value+'<small>'+e(u)+'</small></div></article>').join('')+'</section>'+
+ '<div class="dash dashboard-main"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2><button data-action="past">過去を見る</button></div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">作業した日を表示しています。</p>')+'</article>'+
+ '<article class="card"><div class="toolbar"><h2>今月の完成ページ</h2></div>'+(selected?s.categories.map(c=>{const value=categories.get(c.id)||0;return '<div class="category-progress"><div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+value+e(u)+'</strong></div><div class="segment-track"><span style="--cat:'+c.color+';width:'+(value*100/max)+'%"></span></div></div>'}).join(''):'<p class="muted">単位を選ぶと表示されます。</p>')+'</article></div>'+
+ '<section><div class="toolbar"><h2>制作を記録する</h2><div class="flex"><button data-action="summary" data-id="month">月間レポート</button><button data-action="summary" data-id="year">年間レポート</button><button data-action="new">＋ 作品を追加</button></div></div>'+
  '<div class="cards">'+s.categories.map(c=>{const ps=seen.filter(p=>p.category===c.id);return '<article class="card"><strong>'+swatch(c)+e(c.name)+'</strong>'+ps.map(p=>'<button class="choose" data-action="input" data-id="'+p.id+'">'+e(project(p))+'</button>').join('')+(ps.length?'':'<p class="muted">進行中の作品なし</p>')+'</article>'}).join('')+'</div>'+
  (!s.records.length&&!s.projects.length?'<p class="footer">まず作品を追加するか、<button data-action="sample">架空サンプルで試す</button></p>':'')+
  '</section><div class="footer"><button data-action="records">記録の確認・訂正</button> <small>'+(storeMode==='server'?'サーバー保存':'このブラウザに保存')+'</small></div>'
