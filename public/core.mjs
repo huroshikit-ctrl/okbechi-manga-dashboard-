@@ -24,7 +24,7 @@ export function parseState(s){
  const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f\d]{6}$/i.test(c.color),64);
  const ws=index(s.workflows,w=>line(w.label,50)&&line(w.unit,12)&&Array.isArray(w.stages)&&w.stages.length<=12&&w.stages.every(x=>line(x,32))&&new Set(w.stages).size===w.stages.length&&integer(w.done,0,w.stages.length-1),64);
  const ps=index(s.projects,p=>line(p.name,100)&&(p.episode===''||line(p.episode,60))&&cs.has(p.category)&&ws.has(p.workflow)&&typeof p.closed==='boolean',5000);
- index(s.records,r=>ps.has(r.project)&&validDay(r.date)&&Array.isArray(r.counts)&&r.counts.length===ws.get(ps.get(r.project).workflow).stages.length&&r.counts.every(x=>integer(x,0,99999))&&(r.counts.some(Boolean)||r.workOnly===true)&&typeof r.workOnly==='boolean',25000);
+ index(s.records,r=>ps.has(r.project)&&validDay(r.date)&&Array.isArray(r.counts)&&r.counts.length===ws.get(ps.get(r.project).workflow).stages.length&&r.counts.every(x=>integer(x,0,99999))&&(r.counts.some(Boolean)||r.workOnly===true)&&typeof r.workOnly==='boolean'&&(r.workMinutes===undefined||integer(r.workMinutes,0,1440)),25000);
  if(!Array.isArray(s.goals)||s.goals.length>2000||s.goals.some(g=>!g||!integer(g.year,2000,2099)||!line(g.unit,12)||!integer(g.target,1,999999)||(g.month!==undefined&&!integer(g.month,1,12)))||new Set(s.goals.map(g=>g.year+'|'+(g.month??0)+'|'+g.unit)).size!==s.goals.length)throw new Error('目標の形式が正しくありません。');
  return s;
 }
