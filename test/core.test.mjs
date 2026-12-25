@@ -68,3 +68,19 @@ test('daily records can contain multiple project entries',()=>{
  s.records=[{id:'day-2027-02-01',date:'2027-02-01',workMinutes:55,entries:days[0].entries}];
  assert.equal(parseState(s).records[0].entries.length,2);
 });
+
+test('category colors accept six hexadecimal digits only',()=>{
+ const s=fresh();
+ s.categories[0].color='#12aBcF';
+ assert.doesNotThrow(()=>parseState(s));
+ s.categories[0].color='#12abcz';
+ assert.throws(()=>parseState(s));
+});
+test('daily record work time is validated',()=>{
+ const s=fresh();
+ s.projects=[{id:'p',name:'作品',episode:'',workflow:'manga',category:'c1',closed:false}];
+ s.records=[{id:'day-2027-01-01',date:'2027-01-01',workMinutes:90,entries:[{id:'entry-1',project:'p',counts:[1,0,0,1],workOnly:false}]}];
+ assert.doesNotThrow(()=>parseState(s));
+ s.records[0].workMinutes=1441;
+ assert.throws(()=>parseState(s));
+});
