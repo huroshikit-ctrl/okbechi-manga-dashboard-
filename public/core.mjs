@@ -18,13 +18,35 @@ function index(list,check,max){
  if(!Array.isArray(list)||list.length>max)throw new Error('件数または形式が正しくありません。');
  const map=new Map();for(const x of list){if(!x||!key(x.id)||map.has(x.id)||!check(x))throw new Error('保存データの内容が正しくありません。');map.set(x.id,x)}return map;
 }
+export function normalizeRecords(records){
+ const days=new Map();
+ for(const r of records){
+  const day=days.get(r.date)||{id:'day-'+r.date,date:r.date,entries:[],workMinutes:0};
+  day.entries.push({id:r.id,project:r.project,counts:r.counts.slice(),workOnly:r.workOnly});
+  day.workMinutes+=r.workMinutes||0;
+  days.set(r.date,day);
+ }
+ return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
 export function parseState(s){
  if(!s||s.version!==1||!line(s.timezone,80))throw new Error('未対応のバックアップ形式です。');
  dateKey(new Date(),s.timezone);
- const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f\d]{6}$/i.test(c.color),64);
+ const cs=index(s.categories,c=>line(c.name,50)&&/^#[a-f\\d]{6}$/i.test(c.color),64);
  const ws=index(s.workflows,w=>line(w.label,50)&&line(w.unit,12)&&Array.isArray(w.stages)&&w.stages.length<=12&&w.stages.every(x=>line(x,32))&&new Set(w.stages).size===w.stages.length&&integer(w.done,0,w.stages.length-1),64);
  const ps=index(s.projects,p=>line(p.name,100)&&(p.episode===''||line(p.episode,60))&&cs.has(p.category)&&ws.has(p.workflow)&&typeof p.closed==='boolean',5000);
- index(s.records,r=>ps.has(r.project)&&validDay(r.date)&&Array.isArray(r.counts)&&r.counts.length===ws.get(ps.get(r.project).workflow).stages.length&&r.counts.every(x=>integer(x,0,99999))&&(r.counts.some(Boolean)||r.workOnly===true)&&typeof r.workOnly==='boolean'&&(r.workMinutes===undefined||integer(r.workMinutes,0,1440)),25000);
+ const ids=new Set();
+ if(!Array.isArray(s.records)||s.records.length>25000)throw new Error('記録の件数または形式が正しくありません。');
+ for(const r of s.records){
+  if(!r||!validDay(r.date))throw new Error('記録の日付が正しくありません。');
+  const entries=Array.isArray(r.entries)?r.entries:[r];
+  if(!entries.length||entries.length>5000)throw new Error('1日の作品数が正しくありません。');
+  for(const x of entries){
+   const p=ps.get(x.project),w=p&&ws.get(p.workflow);
+   if(!x||!key(x.id)||ids.has(x.id)||!p||!Array.isArray(x.counts)||x.counts.length!==w.stages.length||!x.counts.every(n=>integer(n,0,99999))||( !x.counts.some(Boolean)&&x.workOnly!==true)||typeof x.workOnly!=='boolean')throw new Error('保存データの内容が正しくありません。');
+   ids.add(x.id);
+  }
+  if(r.workMinutes!==undefined&&!integer(r.workMinutes,0,1440))throw new Error('作業時間の形式が正しくありません。');
+ }
  if(!Array.isArray(s.goals)||s.goals.length>2000||s.goals.some(g=>!g||!integer(g.year,2000,2099)||!line(g.unit,12)||!integer(g.target,1,999999)||(g.month!==undefined&&!integer(g.month,1,12)))||new Set(s.goals.map(g=>g.year+'|'+(g.month??0)+'|'+g.unit)).size!==s.goals.length)throw new Error('目標の形式が正しくありません。');
  return s;
 }
@@ -32,15 +54,20 @@ export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
 export function metrics(s,from,to,unit){
  const projects=new Map(s.projects.map(p=>[p.id,p])), workflows=new Map(s.workflows.map(w=>[w.id,w]));
  const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set(); let workMinutes=0; const activeDays=new Set();
- for(const r of s.records){
-  if(r.date<from||r.date>to)continue;
-  const p=projects.get(r.project),w=workflows.get(p.workflow);
-  if(unit && w.unit!==unit)continue;
-  const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0); workMinutes+=r.workMinutes||0; if(amount||r.workOnly)activeDays.add(r.date);
-  totals.set(w.unit,(totals.get(w.unit)||0)+completed);
-  if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
-  days.set(r.date,(days.get(r.date)||0)+amount);
-  if(r.workOnly)workOnly.add(r.date);
+ for(const record of s.records){
+  if(record.date<from||record.date>to)continue;
+  workMinutes+=record.workMinutes||0;
+  const entries=record.entries||[record];
+  for(const r of entries){
+   const p=projects.get(r.project),w=workflows.get(p.workflow);
+   if(unit && w.unit!==unit)continue;
+   const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0);
+   if(amount||r.workOnly)activeDays.add(record.date);
+   totals.set(w.unit,(totals.get(w.unit)||0)+completed);
+   if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
+   days.set(record.date,(days.get(record.date)||0)+amount);
+   if(r.workOnly)workOnly.add(record.date);
+  }
  }
  return {days,totals,categories,workOnly,workMinutes,activeDays};
 }
