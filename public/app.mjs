@@ -2,7 +2,7 @@ import {fresh,sample,parseState,units,dateKey,validDay,add,weekday,monthEnd,metr
 import {drawReport,drawPaper,rotatePaper} from './export.mjs';
 const $=s=>document.querySelector(s),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slot='creative-production-tracker-v1';
-let s=fresh(),storeMode='local',etag=null,active='',selected='',editing='',counts=[],workDate='',month,range,recordFilter='',busy=false,broken=false,noteTimer=0;
+let s=fresh(),storeMode='local',etag=null,active='',selected='',editing='',counts=[],workDate='',workMinutes=0,month,range,recordFilter='',busy=false,broken=false,noteTimer=0;
 const today=()=>dateKey(new Date(),s.timezone);
 function note(t){$('#notice').textContent=t;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('#notice').textContent='',5000)}
 function dialog(markup){const d=$('#modal');d.innerHTML=markup;if(!d.open)d.showModal()}
@@ -10,7 +10,7 @@ function close(){if($('#modal').open)$('#modal').close()}
 function resetCalendar(){month=today().slice(0,7);range=[month+'-01',monthEnd(month)];workDate=today()}
 function go(hash){close();if(location.hash==='#'+hash)render();else location.hash=hash}
 function swatch(c){return '<i class="swatch" style="--cat:'+c.color+'" aria-hidden="true"></i>'}
-const project=p=>p.name+(p.episode?' '+p.episode:'');
+const project=p=>p.name;
 const of=p=>s.workflows.find(w=>w.id===p.workflow);
 const cat=p=>s.categories.find(c=>c.id===p.category);
 const stat=(name,map)=>'<div class="card"><h2>'+name+'</h2><div class="numberline">'+units(s).map(u=>'<div class="number">'+(map.get(u)||0)+'<small>'+e(u)+'</small></div>').join('')+'</div></div>';
@@ -73,16 +73,16 @@ function archive(){
 function render(){
  const h=location.hash.slice(1);$('#clock').textContent=today().replaceAll('-',' / ');$('#app').innerHTML=h==='input'?viewInput():h==='history'?archive():h==='records'?records():top();
 }
-function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);go('input')}
+function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);workMinutes=r?.workMinutes||0;go('input')}
 function confirmInput(only=false){const p=s.projects.find(x=>x.id===active);if(!p||!validDay(workDate)||(!only&&!counts.some(Boolean)))return;
- const w=of(p),c=cat(p),d=counts.slice(),r={id:editing||id(),project:p.id,date:workDate,counts:only?d.map(()=>0):d,workOnly:only};
+ const w=of(p),c=cat(p),d=counts.slice(),r={id:editing||id(),project:p.id,date:workDate,counts:only?d.map(()=>0):d,workOnly:only,workMinutes};
  dialog('<h2>この内容で'+(editing?'訂正':'登録')+'しますか？</h2><div class="details">'+swatch(c)+e(project(p))+'　<small>'+e(workDate)+'</small></div>'+
  (only?'<p>作業のみ（数量なし）</p>':d.map((n,i)=>n?'<div class="stage"><strong>'+swatch(c)+e(w.stages[i])+'</strong><span></span><strong>'+n+' '+e(w.unit)+'</strong></div>':'').join(''))+'<div class="actions"><button data-action="dismiss">戻る</button><button class="primary" id="doSave">'+(editing?'訂正する':only?'作業を登録する':d.filter(Boolean).length+'工程を登録する')+'</button></div>');
  $('#doSave').onclick=()=>{const next=structuredClone(s);const i=next.records.findIndex(x=>x.id===r.id);if(i>=0)next.records[i]=r;else next.records.push(r);save(next,'保存しました',()=>{const wasEditing=editing;editing='';counts=w.stages.map(()=>0);if(wasEditing)go('records');else{close();render()}})}
 }
 function newProject(){
- dialog('<h2>作品・話を追加</h2><form class="form"><label>作品名<input required maxlength="100" name="name"></label><label>話・区分（なくてもOK）<input maxlength="60" name="episode"></label><label>作品種別<select name="category">'+opt(s.categories.map(c=>[c.id,c.name]))+'</select></label><label>工程セット<select name="workflow">'+opt(s.workflows.map(w=>[w.id,w.label+'（'+w.unit+'）']))+'</select></label><div class="actions"><button type="button" data-action="dismiss">戻る</button><button class="primary">追加する</button></div></form>');
- $('#modal form').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target);const p={id:id(),name:f.get('name').trim(),episode:f.get('episode').trim(),category:f.get('category'),workflow:f.get('workflow'),closed:false};const n=structuredClone(s);n.projects.push(p);save(n,'作品を追加しました',()=>selectProject(p))}
+ dialog('<h2>作品を追加</h2><form class="form"><label>作品名<input required maxlength="100" name="name"></label><label>カテゴリー<select name="category">'+opt(s.categories.map(c=>[c.id,c.name]))+'</select></label><label>メモ<textarea name="memo" rows="3"></textarea></label><div class="actions"><button type="button" data-action="dismiss">戻る</button><button class="primary">追加する</button></div></form>');
+ $('#modal form').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target);const p={id:id(),name:f.get('name').trim(),episode:'',category:f.get('category'),workflow:'manga',closed:false,memo:f.get('memo').trim()};const n=structuredClone(s);n.projects.push(p);save(n,'作品を追加しました',()=>selectProject(p))}
 }
 function settings(){
  dialog('<h2>設定とバックアップ</h2><div class="form"><p>'+(storeMode==='local'?'ブラウザのデータを消す前にJSONを保存してください。':'このサーバーに保存します。定期的にJSONを保存してください。')+'</p><div class="flex"><button data-action="category">作品種別を追加</button><button data-action="workflow">工程セットを追加</button></div><div class="flex"><button data-action="backup">JSONを保存</button><label>JSONから置き換える <input id="restore" type="file" accept=".json,application/json"></label></div><form id="tzForm"><label>タイムゾーン<input required id="tz" maxlength="80" value="'+e(s.timezone)+'"></label><button>タイムゾーンを保存</button></form><div class="actions"><button data-action="dismiss">閉じる</button></div></div>');
@@ -156,7 +156,7 @@ document.addEventListener('input',ev=>{
 document.addEventListener('change',ev=>{const f=ev.target.dataset.field,v=ev.target.value;
  if(f==='active'){const p=s.projects.find(x=>x.id===v);if(p)selectProject(p)}
  else if(f==='date'&&validDay(v)){workDate=v;render()}
- else if(f==='unit'){selected=v;render()}
+ else if(f==='unit'){selected=v;render()} else if(f==='workMinutes'){workMinutes=Math.min(1440,Math.max(0,Math.trunc(Number(v)||0)))}
  else if(f==='recordFilter'){recordFilter=v;render()}
  else if((f==='start'||f==='end')&&validDay(v)){const n=range.slice();n[f==='start'?0:1]=v; if(n[0]>n[1]||(Date.parse(n[1])-Date.parse(n[0]))/86400000>1095){note('開始日から終了日まで最大3年を選べます。');render();return}range=n;render()}
 });
