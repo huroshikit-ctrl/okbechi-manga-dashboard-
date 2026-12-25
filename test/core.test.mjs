@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {fresh,parseState,metrics,total,paperTotal,weekday,shade,add,monthEnd,validDay,goalTarget,goalProgress,normalizeRecords} from '../public/core.mjs';
 const fixture=()=>{
  const s=fresh();
+ s.workflows.push({id:'illust',label:'イラスト',unit:'枚',stages:['ラフ','線画','着彩','完成'],done:3});
  s.projects=[
   {id:'m',name:'連載A',episode:'第1話',workflow:'manga',category:'c1',closed:false},
   {id:'i',name:'イラストA',episode:'',workflow:'illust',category:'c4',closed:false}
