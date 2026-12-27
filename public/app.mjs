@@ -17,11 +17,19 @@ const stat=(name,map)=>'<div class="card"><h2>'+name+'</h2><div class="numberlin
 const opt=(a,value)=>a.map(([v,t])=>'<option value="'+e(v)+'"'+(v===value?' selected':'')+'>'+e(t)+'</option>').join('');
 const unitField=(allowAll=false)=>'<label class="tool-label">単位 <select data-field="unit">'+opt([...(allowAll?[['','作業日']]:[]),...units(s).map(u=>[u,u])],selected)+'</select></label>';
 function heat(from,to,overview=false,clickable=false){
- let d=add(from,-weekday(from)),stop=add(to,6-weekday(to)),cols=0;const cells=[];
+ const mondayOffset=d=>(weekday(d)+6)%7;
+ const first=add(from,-mondayOffset(from)),last=add(to,6-mondayOffset(to));
+ const weeks=[];for(let w=first;w<=last;w=add(w,7))weeks.push(w);
  const {days,workOnly}=metrics(s,from,to,selected);
- while(d<=stop){if(weekday(d)===0)cols++;const v=days.get(d)||0,blank=d<from||d>to;const x=selected?v:(v?1:0);
- cells.push(clickable?'<button type="button" class="cell day-cell'+(blank?' blank':'')+(d===selectedDay?' picked':'')+'" data-action="selectDay" data-day="'+d+'" '+(blank?'disabled':'')+' style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-label="'+d+'を選択"></button>':'<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>');d=add(d,1)}
- return '<div class="grid'+(overview?' heat':'')+'" role="img" aria-label="'+from+'から'+to+'までの制作ヒートマップ" style="grid-template-columns:repeat('+cols+',minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,auto)">'+cells.join('')+'</div>'
+ const cells=weeks.map(w=>Array.from({length:7},(_,i)=>{
+  const d=add(w,i),v=days.get(d)||0,blank=d<from||d>to,x=selected?v:(v?1:0);
+  return clickable?'<button type="button" class="cell day-cell'+(blank?' blank':'')+(d===selectedDay?' picked':'')+'" data-action="selectDay" data-day="'+d+'" '+(blank?'disabled':'')+' style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-label="'+d+'を選択"></button>':'<i class="cell'+(blank?' blank':(!v&&workOnly.has(d)?' dot':''))+'" style="--tone:'+shade(x)+'" title="'+e(d+(selected?'：'+v+selected+'分の工程':v?'：作業あり':'：作業なし'))+'" aria-hidden="true"></i>';
+ }).join('')).join('');
+ const labels=weeks.map(w=>{
+  const monthDay=Array.from({length:7},(_,i)=>add(w,i)).find(d=>d.slice(8)==='01');
+  return '<span class="month-label">'+(monthDay?Number(monthDay.slice(5,7))+'月':'')+'</span>';
+ }).join('');
+ return '<div class="heatmap-wrap">'+(overview?'<div class="heatmap-months" style="grid-template-columns:repeat('+weeks.length+',minmax(0,1fr))">'+labels+'</div>':'')+'<div class="grid'+(overview?' heat':'')+(clickable?' selectable-heat':'')+'" '+(clickable?'role="group"':'role="img"')+' aria-label="'+from+'から'+to+'までの制作ヒートマップ" style="grid-template-columns:repeat('+weeks.length+',minmax(0,1fr));grid-template-rows:repeat(7,auto)">'+cells+'</div></div>'
 }
 async function persist(next){
  parseState(next);
@@ -38,7 +46,7 @@ async function persist(next){
 }
 async function save(next,text,after){if(busy)return;busy=true;try{await persist(next);if(after)after();else render();note(text)}catch(x){note(x.message||'保存できませんでした。')}finally{busy=false}}
 function top(){
- const t=today(),m=t.slice(0,7),weekStart=add(t,-weekday(t)),weekEnd=add(weekStart,6),to=weekEnd,from=add(to,-104);
+ const t=today(),m=t.slice(0,7),weekStart=add(t,-((weekday(t)+6)%7)),weekEnd=add(weekStart,6),to=weekEnd,from=add(weekStart,-98);
  const year=Number(t.slice(0,4)),annualM=metrics(s,year+'-01-01',t,selected),monthlyM=metrics(s,m+'-01',monthEnd(m),selected);
  const annual=annualM.totals,monthly=monthlyM.totals,u=selected||units(s)[0]||'ページ';
  const stageTotals=new Map();
@@ -49,8 +57,8 @@ function top(){
  const {categories}=monthlyM,max=Math.max(1,...categories.values());
  const seen=s.projects.filter(p=>!p.closed);
  return '<section class="dashboard-summary"><article class="card annual-completion"><h2>'+year+'年の完成ページ数</h2><div class="number">'+(annual.get(u)||0)+'<small>'+e(u)+'</small></div></article><article class="card monthly-completion"><h2>今月の完成ページ数</h2><div class="number">'+(monthly.get(u)||0)+'<small>'+e(u)+'</small></div></article></section>'+
- '<section class="weekly-panel"><h2>今週の制作</h2><div class="weekly-stats">'+weeklyStages.map(([stage,value])=>'<article class="weekly-stat"><h3>'+e(stage)+'</h3><div class="number">'+value+'<small>'+e(u)+'</small></div></article>').join('')+'</div><p class="muted weekly-range">'+weekStart+' ～ '+weekEnd+'（日曜始まり）</p></section>'+
- '<div class="dash dashboard-main"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2><button data-action="past">過去を見る</button></div><p class="muted">直近15週・日曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">作業した日を表示しています。</p>')+'</article>'+
+ '<section class="weekly-panel"><h2>今週の制作</h2><div class="weekly-stats">'+weeklyStages.map(([stage,value])=>'<article class="weekly-stat"><h3>'+e(stage)+'</h3><div class="number">'+value+'<small>'+e(u)+'</small></div></article>').join('')+'</div><p class="muted weekly-range">'+weekStart+' ～ '+weekEnd+'（月曜始まり）</p></section>'+
+ '<div class="dash dashboard-main"><article class="card"><div class="toolbar"><h2>制作ヒートマップ</h2><button data-action="past">過去を見る</button></div><p class="muted">月ごと・月曜始まり</p>'+heat(from,to,true)+(selected?'<div class="legend"><small>少</small>'+heatPalette.map(c=>'<i style="--tone:'+c+'"></i>').join('')+'<small>多</small></div>':'<p class="muted">作業した日を表示しています。</p>')+'</article>'+
  '<article class="card"><div class="toolbar"><h2>今月の完成ページ</h2></div>'+(selected?s.categories.map(c=>{const value=categories.get(c.id)||0;return '<div class="category-progress"><div class="flex between"><span>'+swatch(c)+e(c.name)+'</span><strong>'+value+e(u)+'</strong></div><div class="memory-track" role="img" aria-label="'+e(c.name)+'：'+value+'ページ、30メモリ中'+Math.min(30,value)+'点灯">'+Array.from({length:30},(_,i)=>'<i class="memory'+(i<Math.min(30,value)?' lit':'')+'" style="--cat:'+c.color+'"></i>').join('')+'</div></div>'}).join(''):'<p class="muted">単位を選ぶと表示されます。</p>')+'</article></div>'+
  '<section><div class="toolbar"><h2>制作を記録する</h2><div class="flex"><button data-action="summary" data-id="month">月間レポート</button><button data-action="summary" data-id="year">年間レポート</button><button data-action="new">＋ 作品を追加</button></div></div>'+
  '<div class="cards">'+s.categories.map(c=>{const ps=seen.filter(p=>p.category===c.id);return '<article class="card"><strong>'+swatch(c)+e(c.name)+'</strong>'+ps.map(p=>'<button class="choose" data-action="input" data-id="'+p.id+'">'+e(project(p))+'</button>').join('')+(ps.length?'':'<p class="muted">進行中の作品なし</p>')+'</article>'}).join('')+'</div>'+
