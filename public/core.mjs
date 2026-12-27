@@ -51,7 +51,8 @@ export function parseState(s){
  return s;
 }
 export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
-const stagePoints={'ネーム':1,'下書き':2.5,'ペン入れ':2.5,'仕上げ':1.5};\nexport function metrics(s,from,to,unit){
+const stagePoints={'ネーム':1,'下書き':2.5,'ペン入れ':2.5,'仕上げ':1.5};
+export function metrics(s,from,to,unit){
  const projects=new Map(s.projects.map(p=>[p.id,p])), workflows=new Map(s.workflows.map(w=>[w.id,w]));
  const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set(); let workMinutes=0; const activeDays=new Set();
  for(const record of s.records){
