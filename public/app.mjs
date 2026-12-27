@@ -91,7 +91,7 @@ function archive(){
 function render(){
  const h=location.hash.slice(1);$('#clock').textContent=today().replaceAll('-',' / ');$('#app').innerHTML=h==='input'?viewInput():h==='history'?archive():h==='records'?records():top();
 }
-function selectProject(p,r){active=p.id;editing=r?.id||'';workDate=r?.date||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);const day=s.records.find(x=>x.date===workDate);workMinutes=r?.workMinutes??day?.workMinutes??0;go('input')}
+function selectProject(p,r,dateOverride=''){active=p.id;editing=r?.id||'';workDate=r?.date||dateOverride||today();counts=r?r.counts.slice():of(p).stages.map(()=>0);const day=s.records.find(x=>x.date===workDate);workMinutes=r?.workMinutes??day?.workMinutes??0;go('input')}
 function confirmInput(only=false){const p=s.projects.find(x=>x.id===active);if(!p||!validDay(workDate)||(!only&&!counts.some(Boolean)))return;
  const w=of(p),c=cat(p),d=counts.slice(),entry={id:editing||id(),project:p.id,counts:only?d.map(()=>0):d,workOnly:only};
  dialog('<h2>この内容で'+(editing?'訂正':'登録')+'しますか？</h2><div class="details">'+swatch(c)+e(project(p))+'　<small>'+e(workDate)+'</small></div>'+
@@ -175,7 +175,7 @@ $('#settings').onclick=settings;
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-action]');if(!b||busy)return;const a=b.dataset.action,k=b.dataset.id,p=s.projects.find(x=>x.id===active);
  switch(a){
- case 'top': return go('top');case 'past':return go('history');case 'selectDay':selectedDay=b.dataset.day;return render();case 'addDayEntry':{const ps=s.projects.filter(x=>!x.closed);if(!ps.length)return newProject();dialog('<h2>'+e(selectedDay)+'に追加する作品</h2><div class="form">'+ps.map(x=>'<button data-action="chooseDayProject" data-id="'+x.id+'">'+e(x.name)+'</button>').join('')+'<button data-action="dismiss">戻る</button></div>');return;}case 'chooseDayProject':{const p=s.projects.find(x=>x.id===k);if(p){workDate=selectedDay;selectProject(p)}return;}case 'goals':return goals();case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
+ case 'top': return go('top');case 'past':return go('history');case 'selectDay':selectedDay=b.dataset.day;return render();case 'addDayEntry':{const ps=s.projects.filter(x=>!x.closed);if(!ps.length)return newProject();dialog('<h2>'+e(selectedDay)+'に追加する作品</h2><div class="form">'+ps.map(x=>'<button data-action="chooseDayProject" data-id="'+x.id+'">'+e(x.name)+'</button>').join('')+'<button data-action="dismiss">戻る</button></div>');return;}case 'chooseDayProject':{const p=s.projects.find(x=>x.id===k);if(p){selectProject(p,null,selectedDay)}return;}case 'goals':return goals();case 'records':return go('records');case 'new':return newProject();case 'settings':return settings();
  case 'input':return selectProject(s.projects.find(x=>x.id===k));case 'dismiss':return close();case 'confirm':return confirmInput();case 'workOnly':return confirmInput(true);
  case 'plus':case 'minus':{const i=Number(k);counts[i]=Math.min(99999,Math.max(0,(counts[i]||0)+(a==='plus'?1:-1)));render();document.querySelector('[data-action="'+a+'"][data-id="'+k+'"]')?.focus();return}
  case 'dateToday':case 'dateYesterday':workDate=a==='dateToday'?today():add(today(),-1);return render();
