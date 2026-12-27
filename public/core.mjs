@@ -1,6 +1,6 @@
 export const colors=['#886534','#526C50','#366E75','#935845','#6B608D'];
 export const heatPalette=["#F0F2F4","#DCE7F0","#BCCDDD","#8EA8BF","#607D99","#3F5871"];
-export const shade=n=>heatPalette[n===0?0:n===1?1:n<=3?2:n<=5?3:n<=8?4:5];
+export const shade=n=>heatPalette[n===0?0:n<=2?1:n<=4?2:n<=6?3:n<9?4:5];
 export const id=()=>globalThis.crypto.randomUUID();
 export const dateKey=(d=new Date(), tz='Asia/Tokyo')=>new Intl.DateTimeFormat('sv-SE',{timeZone:tz,dateStyle:'short'}).format(d);
 export const add=(day,n)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -51,7 +51,7 @@ export function parseState(s){
  return s;
 }
 export const units=s=>[...new Set(s.workflows.map(w=>w.unit))];
-export function metrics(s,from,to,unit){
+const stagePoints={'ネーム':1,'下書き':2.5,'ペン入れ':2.5,'仕上げ':1.5};\nexport function metrics(s,from,to,unit){
  const projects=new Map(s.projects.map(p=>[p.id,p])), workflows=new Map(s.workflows.map(w=>[w.id,w]));
  const days=new Map(), totals=new Map(), categories=new Map(), workOnly=new Set(); let workMinutes=0; const activeDays=new Set();
  for(const record of s.records){
@@ -61,7 +61,7 @@ export function metrics(s,from,to,unit){
   for(const r of entries){
    const p=projects.get(r.project),w=workflows.get(p.workflow);
    if(unit && w.unit!==unit)continue;
-   const completed=r.counts[w.done], amount=r.counts.reduce((a,b)=>a+b,0);
+   const completed=r.counts[w.done], amount=r.counts.reduce((sum,count,i)=>sum+count*(stagePoints[w.stages[i]]??1),0);
    if(amount||r.workOnly)activeDays.add(record.date);
    totals.set(w.unit,(totals.get(w.unit)||0)+completed);
    if(unit)categories.set(p.category,(categories.get(p.category)||0)+completed);
