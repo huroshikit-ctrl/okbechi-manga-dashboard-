@@ -20,14 +20,14 @@ test('year rollover, unit groups, and work-only days',()=>{
  const s=parseState(fixture()),a='2027-01-01',b='2027-01-31';
  const all=metrics(s,a,b,null);
  assert.deepEqual(Object.fromEntries(all.totals),{ページ:1,枚:3});
- assert.equal(metrics(s,a,b,'ページ').days.get('2027-01-03'),4);
+ assert.equal(metrics(s,a,b,'ページ').days.get('2027-01-03'),7.5);
  assert.equal(metrics(s,a,b,'ページ').days.get('2027-01-04'),0);
  assert(metrics(s,a,b,'ページ').workOnly.has('2027-01-04'));
  assert.equal(weekday('2027-01-03'),0);
  assert.equal(paperTotal(s,'2027-01','ページ'),0);
  assert.equal(paperTotal(s,'2027-02','ページ'),1);
  assert.equal(total(s,'2026-01-01','2026-12-31','ページ'),2);
- assert.equal(shade(4),'#8EA8BF');
+ assert.equal(shade(4),'#BCCDDD');\n assert.equal(shade(8.5),'#607D99');\n assert.equal(shade(9),'#3F5871');
 });
 test('versioned backup restores exactly, rejects broken rows and duplicate IDs',()=>{
  const s=fixture();
@@ -84,3 +84,4 @@ test('daily record work time is validated',()=>{
  s.records[0].workMinutes=1441;
  assert.throws(()=>parseState(s));
 });
+\ntest('heatmap points use weighted manga stages',()=>{\n const s=fresh();\n s.projects=[{id:'p',name:'作品',episode:'',workflow:'manga',category:'c1',closed:false}];\n s.records=[\n  {id:'a',project:'p',date:'2027-01-01',counts:[1,0,0,0],workOnly:false},\n  {id:'b',project:'p',date:'2027-01-02',counts:[0,1,0,0],workOnly:false},\n  {id:'c',project:'p',date:'2027-01-03',counts:[0,0,1,0],workOnly:false},\n  {id:'d',project:'p',date:'2027-01-04',counts:[0,0,0,1],workOnly:false}\n ];\n const days=metrics(s,'2027-01-01','2027-01-31','ページ').days;\n assert.equal(days.get('2027-01-01'),1);\n assert.equal(days.get('2027-01-02'),2.5);\n assert.equal(days.get('2027-01-03'),2.5);\n assert.equal(days.get('2027-01-04'),1.5);\n});\n
